@@ -1,0 +1,1272 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bloom</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 24 24'%3E%3Cg fill='%23ee3d7a'%3E%3Ccircle cy='-6' r='5'/%3E%3Ccircle cx='5.7' cy='-1.9' r='5'/%3E%3Ccircle cx='3.5' cy='4.9' r='5'/%3E%3Ccircle cx='-3.5' cy='4.9' r='5'/%3E%3Ccircle cx='-5.7' cy='-1.9' r='5'/%3E%3C/g%3E%3Ccircle r='3.5' fill='%23ffc53d'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#fff; --ink:#1c1530; --muted:#6f6983; --line:#ebe8f2; --soft:#f7f5fb;
+  --pink:#e02f6b; --pink-soft:#ffe9f1; --violet:#6a48ee; --violet-soft:#efebff;
+  --leaf:#0d8a5a; --leaf-soft:#e3f7ee; --sun:#ffc53d;
+  --spring:cubic-bezier(.34,1.56,.64,1); --ease:cubic-bezier(.22,.8,.24,1);
+  --display:'Unbounded','Onest',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html{scrollbar-gutter:stable}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.55 'Onest',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+a{color:inherit;text-decoration:none}
+h1,h2,h3{font-family:var(--display);font-weight:700;line-height:1.25;letter-spacing:-.02em}
+h1{font-size:24px} h2{font-size:19px} h3{font-size:14px;font-weight:500}
+:focus-visible{outline:2px solid var(--violet);outline-offset:3px}
+svg{display:block;flex:none}
+.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- анимации ---------- */
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes fadeOut{to{opacity:0}}
+@keyframes pop{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+@keyframes sheet{from{opacity:0;transform:translateY(40px) scale(.94)}}
+@keyframes sheetOut{to{opacity:0;transform:translateY(24px) scale(.96)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes petal{from{transform:rotate(var(--a)) scale(0)}to{transform:rotate(var(--a)) scale(1)}}
+@keyframes sway{50%{transform:rotate(3deg)}}
+@keyframes shimmer{to{background-position:-200% 0}}
+@keyframes burst{0%{opacity:1;transform:rotate(var(--a)) translateY(0) scale(.4)}100%{opacity:0;transform:rotate(var(--a)) translateY(-30px) scale(1)}}
+@keyframes beat{40%{transform:scale(1.4)}70%{transform:scale(.9)}}
+@keyframes num{from{opacity:0;transform:translateY(var(--from,10px))}}
+@keyframes ripple{to{transform:scale(1);opacity:0}}
+@keyframes wiggle{25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
+
+.flower .p{transform-box:view-box;transform-origin:0 0;animation:petal .8s var(--spring) both;animation-delay:var(--d)}
+.flower .c{animation:pop .5s var(--spring) .55s both;transform-origin:0 0}
+.spinner{width:34px;height:34px;margin:28px auto;animation:spin 1.4s linear infinite}
+
+/* ---------- кнопки и поля ---------- */
+.btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 22px;border-radius:99px;font-weight:600;background:var(--ink);color:#fff;transition:transform .25s var(--spring),background .25s,opacity .25s,box-shadow .25s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 10px 22px -12px var(--ink)}
+.btn:active{transform:scale(.96)}
+.btn.pink{background:var(--pink)} .btn.pink:hover{box-shadow:0 10px 22px -10px var(--pink)}
+.btn.ghost{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+.btn.ghost:hover{background:var(--soft)}
+.btn:disabled,.btn[aria-disabled=true]{opacity:.45;transform:none;box-shadow:none}
+.btn .i{width:19px;height:19px}
+.btn.busy{color:transparent!important;pointer-events:none}
+.btn.busy>*{visibility:hidden}
+.btn.busy::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;border:2.5px solid #fff;border-top-color:transparent;animation:spin .7s linear infinite}
+.btn.ghost.busy::after{border-color:var(--ink);border-top-color:transparent}
+.rip{position:absolute;border-radius:50%;background:currentColor;opacity:.3;transform:scale(0);animation:ripple .6s ease-out forwards;pointer-events:none}
+.icon-btn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;transition:background .2s,transform .25s var(--spring)}
+.icon-btn:hover{background:var(--soft);transform:scale(1.08)}
+.icon-btn:hover .i{animation:wiggle .45s}
+.link{color:var(--violet);font-weight:500;background:linear-gradient(currentColor,currentColor) 0 100%/0 1.5px no-repeat;transition:background-size .3s var(--ease)}
+.link:hover{background-size:100% 1.5px}
+
+.field{display:block;margin-top:14px}
+.field>span{display:block;font-size:13px;font-weight:500;color:var(--muted);margin-bottom:5px}
+.input{width:100%;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:11px 14px;outline:0;transition:border-color .25s,box-shadow .25s}
+.input:focus{border-color:var(--violet);box-shadow:0 0 0 4px var(--violet-soft)}
+textarea.input{resize:vertical;min-height:90px}
+.err{color:#c21c50;font-size:14px;margin-top:10px;animation:shake .4s}
+
+/* ---------- вход ---------- */
+.auth{min-height:100vh;display:grid;grid-template-columns:1.15fr 1fr}
+.garden{display:flex;flex-direction:column;justify-content:space-between;padding:40px 48px 0;overflow:hidden;border-right:1px solid var(--line)}
+.garden h1{font-size:clamp(30px,3.6vw,52px);max-width:11em;animation:rise .8s var(--ease) both}
+.garden p{color:var(--muted);max-width:30em;margin-top:16px;animation:rise .8s var(--ease) .12s both}
+.garden svg.field-svg{width:100%;height:auto;max-height:55vh;margin-top:24px}
+.stem{fill:none;stroke:var(--leaf);stroke-width:4;stroke-linecap:round;stroke-dasharray:1;animation:draw 1.3s var(--ease) both;animation-delay:var(--d)}
+.leaf{fill:var(--leaf);animation:pop .6s var(--spring) both;animation-delay:var(--d);transform-box:fill-box;transform-origin:center}
+.plant{transform-box:fill-box;transform-origin:50% 100%;animation:sway 6s ease-in-out infinite;animation-delay:var(--s)}
+.auth-side{display:grid;place-items:center;padding:32px 20px}
+.auth-box{width:min(380px,100%);animation:rise .7s var(--ease) .2s both}
+.tabs{position:relative;display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:99px;padding:4px;margin:24px 0 8px}
+.tabs button{position:relative;z-index:1;padding:8px;font-weight:600;color:var(--muted);transition:color .3s}
+.tabs button[aria-selected=true]{color:var(--ink)}
+.tabs i{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);background:#fff;border-radius:99px;box-shadow:0 3px 10px -4px rgba(60,30,120,.35);transition:transform .45s var(--spring)}
+.tabs.second i{transform:translateX(100%)}
+.auth form .btn{width:100%;margin-top:22px}
+
+/* ---------- каркас ---------- */
+.shell{display:grid;grid-template-columns:230px minmax(0,620px) 280px;gap:36px;justify-content:center;padding:0 20px;min-height:100vh}
+.rail{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:24px 0}
+.logo{display:flex;align-items:center;gap:10px;font:700 24px var(--display);letter-spacing:-.03em;margin-bottom:28px}
+.logo svg{width:40px;height:40px;transition:transform .9s var(--spring)}
+.logo:hover svg{transform:rotate(144deg)}
+.nav{position:relative;display:flex;flex-direction:column;gap:4px}
+.nav a{position:relative;z-index:1;display:flex;align-items:center;gap:14px;height:48px;padding:0 16px;border-radius:99px;font-weight:500;transition:color .3s,transform .25s var(--spring)}
+.nav a:hover{transform:translateX(5px)}
+.nav a:hover .i{animation:wiggle .45s}
+.nav a.on{color:var(--violet);font-weight:600}
+.nav .marker{position:absolute;left:0;top:0;width:100%;height:48px;border-radius:99px;background:var(--violet-soft);transition:transform .45s var(--spring),opacity .3s}
+.rail>.btn{margin-top:20px}
+.me{margin-top:auto;display:flex;align-items:center;gap:10px}
+.me .who{flex:1;min-width:0}
+.who b,.who small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who b{font-weight:600;line-height:1.3} .who small{color:var(--muted);font-size:14px}
+main{padding:24px 0 100px;min-width:0}
+aside{position:sticky;top:0;height:100vh;overflow:auto;padding:24px 4px}
+.search{position:relative}
+.search .i{position:absolute;left:15px;top:13px;color:var(--muted);transition:color .25s,transform .35s var(--spring);width:20px;height:20px}
+.search input{padding-left:44px;border-radius:99px;height:46px}
+.search:focus-within .i{color:var(--violet);transform:rotate(-14deg) scale(1.1)}
+.box{margin-top:28px}
+.box p{font-size:14px;color:var(--muted);margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{display:inline-block;padding:5px 13px;border-radius:99px;background:var(--violet-soft);color:var(--violet);font-size:14px;font-weight:500;animation:pop .4s var(--spring) both;transition:transform .25s var(--spring),background .2s,color .2s}
+.chip:hover{transform:translateY(-3px) rotate(-2deg)}
+.chip[aria-pressed=true]{background:var(--violet);color:#fff}
+
+.view{animation:rise .5s var(--ease) both}
+.head{display:flex;align-items:center;gap:10px;margin-bottom:18px;min-height:40px}
+.head h1{flex:1;min-width:0;overflow-wrap:anywhere}
+.head .refresh.spinning .i{animation:spin .8s linear infinite}
+
+/* ---------- аватар ---------- */
+.ava{width:44px;height:44px;border-radius:50%;flex:none;overflow:hidden;display:block;transition:transform .35s var(--spring)}
+.ava>*{width:100%;height:100%;object-fit:cover;display:block}
+a.ava:hover{transform:scale(1.1) rotate(-5deg)}
+.ava.sm{width:32px;height:32px}
+.ava.xl{width:104px;height:104px}
+
+/* ---------- новый пост ---------- */
+.composer{border:1.5px solid var(--line);border-radius:24px;padding:16px;margin-bottom:8px;transition:border-color .3s,box-shadow .3s}
+.composer:focus-within,.composer.drag{border-color:var(--violet);box-shadow:0 14px 34px -24px var(--violet)}
+.composer.drag{background:var(--violet-soft)}
+.composer .row{display:flex;gap:12px;align-items:flex-start}
+.composer textarea{flex:1;min-width:0;border:0;outline:0;resize:none;min-height:56px;max-height:340px;padding-top:9px;background:transparent}
+.preview{position:relative;margin:10px 0 0;animation:pop .45s var(--spring)}
+.preview img{width:100%;max-height:340px;object-fit:cover;border-radius:16px}
+.preview button{position:absolute;top:8px;right:8px;background:#fff;box-shadow:0 4px 14px -6px #000}
+.tagline{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:13px;color:var(--muted);margin-top:8px;min-height:30px}
+.tagline .chip{font-size:13px;padding:2px 10px}
+.composer .bar{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding-top:10px;margin-top:6px}
+.composer .bar .grow{flex:1}
+.ring{width:28px;height:28px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:3;stroke:var(--line)}
+.ring circle+circle{stroke:var(--violet);stroke-linecap:round;stroke-dasharray:1;transition:stroke-dashoffset .3s,stroke .3s}
+.left{font-size:13px;color:var(--muted);min-width:2ch;text-align:right}
+
+/* ---------- пост ---------- */
+.post{padding:20px 0;border-bottom:1px solid var(--line);animation:rise .55s var(--ease) both;animation-delay:var(--d,0s)}
+.post header{display:flex;align-items:center;gap:12px}
+.post header .who{flex:1;min-width:0}
+.rec{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--leaf);background:var(--leaf-soft);border-radius:99px;padding:3px 10px 3px 7px;animation:pop .5s var(--spring) .3s both}
+.rec svg{width:14px;height:14px;animation:spin 7s linear infinite}
+.body{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px}
+.body a{color:var(--violet);font-weight:500;border-radius:6px;transition:background .2s}
+.body a:hover{background:var(--violet-soft)}
+.shot{display:block;width:100%;margin-top:12px;border-radius:20px;overflow:hidden;background:var(--soft);cursor:zoom-in}
+.shot img{display:block;width:100%;max-height:520px;object-fit:cover;opacity:0;transform:scale(1.05);transition:opacity .6s,transform .7s var(--ease)}
+.shot img.ready{opacity:1;transform:none}
+.shot:hover img.ready{transform:scale(1.025)}
+.quote{margin-top:12px;border:1.5px solid var(--line);border-radius:20px;padding:14px;cursor:pointer;transition:border-color .25s,transform .3s var(--spring)}
+.quote:hover{border-color:var(--violet);transform:translateY(-2px)}
+.acts{display:flex;align-items:center;gap:6px;margin-top:10px;margin-left:-9px}
+.act{position:relative;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 10px;border-radius:99px;color:var(--muted);font-size:14px;font-weight:500;transition:color .25s,background .25s,transform .25s var(--spring)}
+.act:hover{transform:translateY(-2px)}
+.act .i{width:20px;height:20px;transition:fill .25s,transform .4s var(--spring)}
+.act .n{display:inline-block;min-width:1ch}
+.act .n.tick{animation:num .35s var(--spring)}
+.act.like:hover,.act.like.on{color:var(--pink);background:var(--pink-soft)}
+.act.like.on .i{fill:currentColor}
+.act.like.pop .i{animation:beat .5s var(--ease)}
+.act.talk:hover,.act.talk.on{color:var(--violet);background:var(--violet-soft)}
+.act.talk:hover .i{animation:wiggle .45s}
+.act.re:hover,.act.re.on{color:var(--leaf);background:var(--leaf-soft)}
+.act.re:hover .i,.act.re.on .i{transform:rotate(180deg)}
+.act.share{margin-left:auto}
+.act.share:hover{background:var(--soft);color:var(--ink)}
+.spark{position:absolute;left:14px;top:13px;width:11px;height:11px;pointer-events:none;animation:burst .7s var(--ease) forwards}
+
+.comments{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s var(--ease)}
+.comments.open{grid-template-rows:1fr}
+.comments>div{overflow:hidden;min-height:0}
+.comment{display:flex;gap:10px;margin-top:14px;animation:rise .4s var(--ease) both}
+.comment .bubble{background:var(--soft);border-radius:4px 18px 18px 18px;padding:9px 14px;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.bubble header{font-size:13px;white-space:normal;display:block!important} .bubble header b{margin-right:8px} .bubble header span{color:var(--muted)}
+.reply{display:flex;gap:8px;margin-top:14px;padding:4px}
+.reply .input{border-radius:99px;min-width:0}
+.reply .btn{padding:0;width:46px;flex:none}
+.more{display:flex;justify-content:center;margin-top:16px}
+
+.skel{border-radius:10px;background:linear-gradient(90deg,var(--soft) 30%,#ece8f6 50%,var(--soft) 70%) 0 0/200% 100%;animation:shimmer 1.3s linear infinite}
+.empty{text-align:center;padding:48px 16px;color:var(--muted);animation:rise .5s var(--ease)}
+.empty svg{width:90px;height:90px;margin:0 auto 14px}
+.empty h2{color:var(--ink);margin-bottom:6px}
+.empty .btn{margin-top:16px}
+
+/* ---------- профиль ---------- */
+.profile{padding-bottom:20px;border-bottom:1px solid var(--line)}
+.profile .top{display:flex;gap:20px;align-items:center}
+.profile .ava{animation:pop .6s var(--spring) both}
+.profile .bio{margin-top:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.stats{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:14px;color:var(--muted);font-size:14px}
+.stats b{font:700 20px var(--display);color:var(--ink);margin-right:6px}
+.profile .buttons{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.people{display:grid;gap:4px;margin-bottom:12px}
+.person{display:flex;gap:12px;align-items:center;padding:10px;border-radius:18px;transition:background .25s,transform .3s var(--spring);animation:rise .45s var(--ease) both}
+.person:hover{background:var(--soft);transform:translateX(6px)}
+.person .who{min-width:0}
+
+/* ---------- окна ---------- */
+.overlay{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(255,255,255,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:fade .25s both}
+.modal{position:relative;width:min(500px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto;background:#fff;border:1.5px solid var(--line);border-radius:28px;padding:26px;box-shadow:0 30px 70px -30px rgba(70,35,140,.45);animation:sheet .5s var(--spring) both}
+.modal>.close{position:absolute;top:12px;right:12px}
+.modal h2{padding-right:36px}
+.modal .buttons{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:22px}
+.overlay.closing{animation:fadeOut .25s forwards;pointer-events:none}
+.overlay.closing>*{animation:sheetOut .25s forwards}
+.tags-modal{text-align:center}
+.tags-modal h2{padding:0 20px;font-size:21px}
+.tags-modal .lead{margin-top:10px;color:var(--muted)}
+.tags-modal .bloomer{width:128px;height:128px;margin:0 auto 6px}
+.bloomer .bp{transition:transform .7s var(--spring);transform-box:view-box;transform-origin:0 0}
+.bloomer .core{transition:transform .5s var(--spring)}
+.tags-modal .chips{justify-content:center}
+.tags-modal .chip{cursor:pointer;font-size:15px;padding:7px 15px}
+.custom{display:flex;gap:8px;margin-top:16px}
+.custom .input{min-width:0}
+.tags-modal .btn.pink{width:100%;margin-top:18px;min-height:50px}
+.tags-modal .skip{display:inline-block;margin-top:14px;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:3px;transition:color .2s}
+.tags-modal .skip:hover{color:var(--ink)}
+.lightbox img{max-width:100%;max-height:92vh;border-radius:16px;animation:sheet .45s var(--spring);cursor:zoom-out}
+
+.toasts{position:fixed;z-index:80;left:0;right:0;bottom:24px;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;padding:0 16px}
+.toast{display:flex;align-items:center;gap:10px;background:var(--ink);color:#fff;border-radius:99px;padding:11px 20px 11px 14px;font-weight:500;max-width:100%;animation:sheet .45s var(--spring);transition:opacity .3s,transform .3s}
+.toast.bye{opacity:0;transform:translateY(14px)}
+.toast .i{stroke-dasharray:1}
+.toast .i *{stroke-dasharray:1;animation:draw .6s .15s both}
+.toast.ok .i{color:#62e3ad} .toast.bad .i{color:#ff8fb3}
+
+.fab,.tabbar{display:none}
+@media (max-width:1100px){
+  .shell{grid-template-columns:200px minmax(0,620px);gap:28px}
+  aside{display:none}
+}
+@media (max-width:760px){
+  .shell{display:block;padding:0 16px}
+  .rail{display:none}
+  main{padding:16px 0 120px}
+  .tabbar{display:flex;position:fixed;z-index:30;left:0;right:0;bottom:0;justify-content:space-around;background:rgba(255,255,255,.95);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .tabbar a,.tabbar button{display:grid;place-items:center;width:52px;height:46px;border-radius:99px;transition:background .3s,color .3s,transform .3s var(--spring)}
+  .tabbar a.on{background:var(--violet-soft);color:var(--violet);transform:translateY(-4px)}
+  .fab{display:grid;place-items:center;position:fixed;z-index:30;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:var(--pink);color:#fff;box-shadow:0 12px 24px -10px var(--pink);animation:pop .5s var(--spring)}
+  .toasts{bottom:146px}
+  .auth{display:block}
+  .garden{border:0;border-bottom:1px solid var(--line);padding:24px 20px 0}
+  .garden p{display:none}
+  .garden svg.field-svg{max-height:190px;margin-top:8px}
+  .profile .ava.xl{width:76px;height:76px}
+}
+@media (min-width:761px){ .mobile-search{display:none} }
+@media (min-width:761px) and (max-width:1100px){ .mobile-search{display:block} }
+.mobile-search{margin-bottom:18px}
+@media (max-width:430px){ .rec{padding:4px} .rec .t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)} }
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toasts" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+const API = 'https://bloom.cloudpub.ru';
+const MAX_IMAGE = 8 * 1024 * 1024;
+const TAG_RE = /#[\p{L}\p{N}_]+/gu;
+
+/* ---------- утилиты ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const el = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const len = s => [...s].length;
+const tagsIn = s => [...new Set((s.match(TAG_RE) || []).map(t => t.slice(1).toLowerCase()))];
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }
+};
+const asset = u => u ? esc(/^https?:/.test(u) ? u : API + u) : '';
+const plural = new Intl.PluralRules('ru');
+const word = (n, one, few, many) => ({one, few}[plural.select(n)] || many);
+const rtf = new Intl.RelativeTimeFormat('ru', {numeric:'auto'});
+function ago(iso){
+  const d = new Date(iso), s = Math.min(0, Math.round((d - Date.now()) / 1000)), a = Math.abs(s);
+  if (a < 45) return 'только что';
+  if (a < 3600) return rtf.format(Math.round(s / 60), 'minute');
+  if (a < 86400) return rtf.format(Math.round(s / 3600), 'hour');
+  if (a < 604800) return rtf.format(Math.round(s / 86400), 'day');
+  return d.toLocaleDateString('ru-RU', {day:'numeric', month:'long', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'});
+}
+
+/* ---------- SVG ---------- */
+const PATHS = {
+  home:'<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-4 4-6 7.5-6s6.500 2 7.500 6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  heart:'<path d="M12 20s-8-4.8-8-11a4.300 4.300 0 0 1 8-2.400A4.300 4.300 0 0 1 20 9c0 6.200-8 11-8 11z"/>',
+  talk:'<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+  repost:'<path d="M5 11V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/>',
+  link:'<path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700l-1.500 1.500M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700l1.500-1.500"/>',
+  image:'<rect x="3.500" y="4.500" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.600"/><path d="M5 18l5-5 3 3 2.500-2.500L20 17"/>',
+  close:'<path d="M6 6l12 12M18 6L6 18"/>',
+  exit:'<path d="M14 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h8M10 12h10M17 8.500l3.500 3.500-3.500 3.500"/>',
+  refresh:'<path d="M20 11a8 8 0 1 0-1.500 5.700M20 5v6h-6"/>',
+  back:'<path d="M20 12H5M11 6l-6 6 6 6"/>',
+  send:'<path d="M4 12l16-8-6 16-3-6.500z"/>',
+  hash:'<path d="M9.500 4l-2 16M16.500 4l-2 16M4.500 9h15.500M4 15h15.500"/>',
+  check:'<path pathLength="1" d="M5 12.500l4.500 4.500L19 7.500"/>',
+  alert:'<circle pathLength="1" cx="12" cy="12" r="8.500"/><path pathLength="1" d="M12 8v4.500M12 16v.1"/>'
+};
+const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PATHS[n]}</svg>`;
+
+function flower(color = '#e02f6b', delay = 0, petals = 6){
+  let p = '';
+  for (let i = 0; i < petals; i++)
+    p += `<ellipse class="p" cx="0" cy="-10" rx="6.500" ry="10" fill="${color}" opacity=".92" style="--a:${i * 360 / petals}deg;--d:${delay + i * .07}s"/>`;
+  return `${p}<circle class="c" r="6" fill="#ffc53d" style="animation-delay:${delay + .5}s"/>`;
+}
+const flowerSvg = (color, petals) => `<svg class="flower" viewBox="-22 -22 44 44" aria-hidden="true">${flower(color, 0, petals)}</svg>`;
+const spinner = () => `<div class="spinner" role="img" aria-label="Загрузка"><svg viewBox="-22 -22 44 44">${[0,1,2,3,4,5].map(i => `<circle cx="0" cy="-15" r="${2 + i * .7}" fill="#6a48ee" opacity="${.25 + i * .15}" transform="rotate(${i * 60})"/>`).join('')}</svg></div>`;
+
+function avatar(u, cls = '', link = true){
+  const tag = link ? 'a' : 'span';
+  const colors = ['#e02f6b','#6a48ee','#0d8a5a','#d9660b','#0b7fc2'];
+  const inner = u.avatar_url
+    ? `<img src="${asset(u.avatar_url)}" alt="">`
+    : `<svg viewBox="0 0 44 44"><rect width="44" height="44" fill="${colors[(u.id || 0) % colors.length]}"/><text x="22" y="23" fill="#fff" font-size="19" font-weight="600" text-anchor="middle" dominant-baseline="middle">${esc([...(u.display_name || u.username || '?')][0].toUpperCase())}</text></svg>`;
+  return `<${tag} class="ava ${cls}" ${link ? `href="#/user/${encodeURIComponent(u.username)}" aria-label="Профиль ${esc(u.display_name)}"` : ''}>${inner}</${tag}>`;
+}
+
+/* ---------- состояние и API ---------- */
+const state = { token: store.get('bloom_token'), me: null, posts: new Map(), tags: new Map(), feed: null, run: 0, observer: null };
+
+class ApiError extends Error { constructor(msg, status){ super(msg); this.status = status; } }
+
+async function api(path, {method = 'GET', body} = {}){
+  const token = state.token;
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = 'Bearer ' + token;
+  let res;
+  try { res = await fetch(API + path, {method, headers, body: body ? JSON.stringify(body) : undefined}); }
+  catch { throw new ApiError('Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.', 0); }
+  const data = await res.json().catch(() => null);
+  if (!res.ok){
+    let msg = data && data.detail;
+    if (Array.isArray(msg)) msg = msg.map(e => String(e.msg).replace(/^Value error, /, '')).join('. ');
+    if (res.status === 401 && token && token === state.token && path !== '/login'){
+      logout();
+      msg = 'Сессия закончилась, войдите снова';
+      toast(msg, 'bad');
+    }
+    throw new ApiError(msg || `Ошибка сервера (${res.status})`, res.status);
+  }
+  if (data === null) throw new ApiError('Сервер прислал непонятный ответ', res.status);
+  return data;
+}
+
+function toast(text, type = 'ok'){
+  const t = el(`<div class="toast ${type}">${icon(type === 'ok' ? 'check' : 'alert')}<span>${esc(text)}</span></div>`);
+  $('.toasts').append(t);
+  setTimeout(() => { t.classList.add('bye'); setTimeout(() => t.remove(), 350); }, 3600);
+}
+const fail = e => { if (e.status !== 401) toast(e.message, 'bad'); };
+
+async function busy(btn, fn){
+  if (btn.classList.contains('busy')) return;
+  btn.classList.add('busy');
+  try { await fn(); } finally { btn.classList.remove('busy'); }
+}
+
+function readImage(file){
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) return reject(new Error('Подойдут только PNG, JPEG, GIF и WebP'));
+    if (file.size > MAX_IMAGE) return reject(new Error('Картинка больше 8 МБ'));
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('Не удалось прочитать файл'));
+    r.readAsDataURL(file);
+  });
+}
+
+/* ---------- окна ---------- */
+const modals = [];
+function openModal(inner, {cls = '', label = 'Окно'} = {}){
+  const back = document.activeElement;
+  const o = el(`<div class="overlay ${cls}" role="dialog" aria-modal="true" aria-label="${esc(label)}">${inner}</div>`);
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    modals.splice(modals.indexOf(entry), 1);
+    o.classList.add('closing');
+    setTimeout(() => { o.remove(); if (!modals.length) document.body.style.overflow = ''; }, 260);
+    back && back.focus && back.focus({preventScroll:true});
+  };
+  const entry = {o, close};
+  modals.push(entry);
+  o.addEventListener('mousedown', e => { if (e.target === o) close(); });
+  o.addEventListener('click', e => { if (e.target.closest('[data-close]')) close(); });
+  document.body.append(o);
+  document.body.style.overflow = 'hidden';
+  const f = $('[autofocus]', o) || $('input:not([type=file]),textarea,button', o);
+  f && f.focus({preventScroll:true});
+  return {o, close};
+}
+const closeBtn = `<button class="icon-btn close" type="button" data-close aria-label="Закрыть">${icon('close')}</button>`;
+
+document.addEventListener('keydown', e => {
+  const top = modals[modals.length - 1];
+  if (!top) return;
+  if (e.key === 'Escape') return top.close();
+  if (e.key === 'Tab'){
+    const items = $$('button,input:not([type=file]),textarea,a[href]', top.o).filter(x => !x.disabled && x.offsetParent);
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    if (!top.o.contains(document.activeElement)){ e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+  }
+});
+
+/* рябь на кнопках */
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('.btn');
+  if (!b) return;
+  const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2;
+  const s = el(`<i class="rip" style="width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px"></i>`);
+  b.append(s);
+  setTimeout(() => s.remove(), 650);
+});
+
+/* ---------- вход и регистрация ---------- */
+function garden(){
+  const plants = [[70,190,'#6a48ee',1.5,.1],[160,90,'#e02f6b',2.3,.3],[270,170,'#ff8a3d',1.7,.5],[375,60,'#6a48ee',2.0,.2],[470,150,'#e02f6b',1.6,.6],[545,105,'#0b98d9',1.4,.4]];
+  return `<svg class="field-svg" viewBox="0 0 600 360" preserveAspectRatio="xMidYMax meet" aria-hidden="true">${plants.map(([x,y,c,s,d], i) => {
+    const mid = (360 + y) / 2;
+    return `<g class="plant" style="--s:${-i * 1.1}s">
+      <path class="stem" pathLength="1" style="--d:${d}s" d="M${x} 362 C ${x - 18} ${mid + 30}, ${x + 18} ${mid - 30}, ${x} ${y}"/>
+      <path class="leaf" style="--d:${d + .8}s" d="M${x} ${mid} q ${i % 2 ? 34 : -34} -4 ${i % 2 ? 42 : -42} -30 q ${i % 2 ? -34 : 34} -2 ${i % 2 ? -42 : 42} 30z"/>
+      <g transform="translate(${x} ${y}) scale(${s})"><g class="flower">${flower(c, d + .9, 5 + i % 3)}</g></g>
+    </g>`;
+  }).join('')}</svg>`;
+}
+
+function renderAuth(){
+  cleanup();
+  $('#app').innerHTML = `
+  <div class="auth">
+    <section class="garden">
+      <div>
+        <div class="logo">${flowerSvg()}<span>Bloom</span></div>
+        <h1>Здесь расцветают ваши мысли</h1>
+        <p>Публикуйте посты, отмечайте темы хэштегами и получайте ленту, подобранную под то, что вам нравится.</p>
+      </div>
+      ${garden()}
+    </section>
+    <section class="auth-side">
+      <div class="auth-box">
+        <h2>Добро пожаловать</h2>
+        <div class="tabs" role="tablist">
+          <i></i>
+          <button type="button" role="tab" data-mode="login" aria-selected="true">Вход</button>
+          <button type="button" role="tab" data-mode="signup" aria-selected="false">Регистрация</button>
+        </div>
+        <form></form>
+      </div>
+    </section>
+  </div>`;
+  const form = $('.auth form');
+  let mode = 'login';
+  const paint = () => {
+    const s = mode === 'signup';
+    form.innerHTML = `<div class="view">
+      ${s ? `<label class="field"><span>Почта</span><input class="input" name="email" type="email" required autocomplete="email"></label>
+      <label class="field"><span>Имя пользователя (латиница, цифры и _)</span><input class="input" name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" autocomplete="username"></label>`
+      : `<label class="field"><span>Имя пользователя или почта</span><input class="input" name="login" required autocomplete="username"></label>`}
+      <label class="field"><span>${s ? 'Пароль, от 6 символов' : 'Пароль'}</span><input class="input" name="password" type="password" required ${s ? 'minlength="6" maxlength="128"' : ''} autocomplete="${s ? 'new-password' : 'current-password'}"></label>
+      <p class="err" role="alert" hidden></p>
+      <button class="btn pink">${s ? 'Создать аккаунт' : 'Войти'}</button></div>`;
+  };
+  paint();
+  $('.tabs').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || b.dataset.mode === mode) return;
+    mode = b.dataset.mode;
+    $('.tabs').classList.toggle('second', mode === 'signup');
+    $$('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
+    paint();
+  });
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(form));
+    const err = $('.err', form);
+    err.hidden = true;
+    busy($('.btn', form), async () => {
+      try {
+        const r = await api('/' + mode, {method:'POST', body});
+        state.token = r.token;
+        state.me = r.user;
+        store.set('bloom_token', r.token);
+        renderShell();
+        location.hash === '#/' || !location.hash ? route() : (location.hash = '#/');
+        toast(mode === 'signup' ? 'Аккаунт создан' : 'С возвращением, ' + r.user.display_name);
+      } catch (x) { err.textContent = x.message; err.hidden = false; }
+    });
+  });
+}
+
+function logout(){
+  state.token = state.me = state.feed = null;
+  state.posts.clear(); state.tags.clear();
+  draft.text = ''; draft.image = null;
+  store.set('bloom_token', null);
+  modals.slice().forEach(m => m.close());
+  renderAuth();
+}
+
+/* ---------- каркас ---------- */
+function renderShell(){
+  const links = `
+    <a href="#/" data-nav="feed">${icon('home')}<span>Лента</span></a>
+    <a href="#/search" data-nav="search">${icon('search')}<span>Поиск</span></a>
+    <a href="#/user/${encodeURIComponent(state.me.username)}" data-nav="me">${icon('user')}<span>Профиль</span></a>`;
+  $('#app').innerHTML = `
+  <div class="shell">
+    <nav class="rail" aria-label="Разделы">
+      <a class="logo" href="#/">${flowerSvg()}<span>Bloom</span></a>
+      <div class="nav"><i class="marker"></i>${links}</div>
+      <button class="btn pink" type="button" data-act="compose">${icon('plus')}<span>Новый пост</span></button>
+      <div class="me"></div>
+    </nav>
+    <main></main>
+    <aside>
+      <form class="search" role="search">${icon('search')}<input class="input" name="q" placeholder="Поиск или #хэштег" aria-label="Поиск" autocomplete="off"></form>
+      <div class="box"><h3>Темы, которые вам встречались</h3><div class="chips" id="trends"></div></div>
+    </aside>
+  </div>
+  <nav class="tabbar" aria-label="Разделы">${links.replace(/<span>(.*?)<\/span>/g, '<span hidden>$1</span>').replace(/data-nav="(\w+)"/g, (m, n) => `${m} aria-label="${{feed:'Лента',search:'Поиск',me:'Профиль'}[n]}"`)}<button type="button" data-act="logout" aria-label="Выйти">${icon('exit')}</button></nav>
+  <button class="fab" type="button" data-act="compose" aria-label="Новый пост">${icon('plus')}</button>`;
+  paintMe();
+  paintTrends();
+}
+
+function paintMe(){
+  const box = $('.me');
+  if (!box) return;
+  box.innerHTML = `${avatar(state.me)}<div class="who"><b>${esc(state.me.display_name)}</b><small>@${esc(state.me.username)}</small></div>
+    <button class="icon-btn" type="button" data-act="logout" aria-label="Выйти">${icon('exit')}</button>`;
+  $$('[data-nav=me]').forEach(a => a.href = '#/user/' + encodeURIComponent(state.me.username));
+}
+
+const topTags = n => [...state.tags.entries()].sort((a, b) => b[1].size - a[1].size).slice(0, n).map(e => e[0]);
+function paintTrends(){
+  const box = $('#trends');
+  if (!box) return;
+  const list = topTags(12);
+  const key = list.join(' ');
+  if (box.dataset.key === key && box.childElementCount) return;
+  box.dataset.key = key;
+  box.innerHTML = list.length
+    ? list.map((t, i) => `<a class="chip" style="animation-delay:${i * .04}s" href="#/tag/${encodeURIComponent(t)}">#${esc(t)}</a>`).join('')
+    : '<p>Здесь появятся хэштеги из постов, которые вы увидите.</p>';
+}
+
+function paintNav(name){
+  $$('[data-nav]').forEach(a => {
+    const on = a.dataset.nav === name;
+    a.classList.toggle('on', on);
+    on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  });
+  const m = $('.nav .marker'), a = $('.nav a.on');
+  if (m){ m.style.opacity = a ? 1 : 0; if (a) m.style.transform = `translateY(${a.offsetTop}px)`; }
+}
+
+/* ---------- посты ---------- */
+function remember(p){
+  state.posts.set(p.id, p);
+  (p.hashtags || []).forEach(t => (state.tags.get(t) || state.tags.set(t, new Set()).get(t)).add(p.id));
+  if (p.repost_of) remember(p.repost_of);
+}
+
+const linkTags = text => esc(text).replace(/(^|[^&\p{L}\p{N}_])#([\p{L}\p{N}_]+)/gu,
+  (m, pre, t) => `${pre}<a href="#/tag/${encodeURIComponent(t.toLowerCase())}">#${t}</a>`);
+
+const shot = url => url ? `<button type="button" class="shot" data-act="zoom" aria-label="Открыть картинку"><img src="${asset(url)}" alt="" loading="lazy" onload="this.classList.add('ready')" onerror="this.closest('.shot').remove()"></button>` : '';
+
+function quoteHtml(p){
+  return `<div class="quote" data-act="open" data-id="${p.id}" tabindex="0" role="link" aria-label="Открыть оригинал">
+    <header>${avatar(p.author, 'sm')}<div class="who"><b>${esc(p.author.display_name)}</b><small>@${esc(p.author.username)}, ${ago(p.created_at)}</small></div></header>
+    ${p.text ? `<div class="body">${linkTags(p.text)}</div>` : ''}${shot(p.image_url)}</div>`;
+}
+
+function postCard(p, i = 0){
+  remember(p);
+  const act = (cls, name, ic, n, on, label) =>
+    `<button type="button" class="act ${cls} ${on ? 'on' : ''}" data-act="${name}" aria-label="${label}" ${name === 'like' ? `aria-pressed="${!!on}"` : ''}>${icon(ic)}<span class="n">${n}</span></button>`;
+  return el(`<article class="post" data-post="${p.id}" style="--d:${Math.min(i, 8) * .07}s">
+    <header>${avatar(p.author)}
+      <div class="who"><b>${esc(p.author.display_name)}</b><small>@${esc(p.author.username)}, <a href="#/post/${p.id}" title="${esc(new Date(p.created_at).toLocaleString('ru-RU'))}">${ago(p.created_at)}</a>${p.repost_of ? ', репост' : ''}</small></div>
+      ${p.recommended ? `<span class="rec">${flowerSvg('#0d8a5a', 5)}<span class="t">Рекомендовано</span></span>` : ''}
+    </header>
+    ${p.text ? `<div class="body">${linkTags(p.text)}</div>` : ''}
+    ${shot(p.image_url)}
+    ${p.repost_of ? quoteHtml(p.repost_of) : ''}
+    <footer class="acts">
+      ${act('like', 'like', 'heart', p.likes_count, p.liked_by_me, 'Нравится')}
+      ${act('talk', 'comments', 'talk', p.comments_count, false, 'Комментарии')}
+      ${act('re', 'repost', 'repost', p.reposts_count, p.reposted_by_me, 'Репост')}
+      <button type="button" class="act share" data-act="share" aria-label="Скопировать ссылку">${icon('link')}</button>
+    </footer>
+    <div class="comments"><div></div></div>
+  </article>`);
+}
+
+/* обновляет все копии карточки, включая сохранённую ленту */
+function syncPost(id){
+  const p = state.posts.get(id);
+  const roots = [document, ...(state.feed && !state.feed.el.isConnected ? [state.feed.el] : [])];
+  roots.flatMap(r => $$(`[data-post="${id}"]`, r)).forEach(card => {
+    const set = (sel, n, on) => {
+      const b = $(':scope > .acts ' + sel, card), s = $('.n', b);
+      if (on !== undefined){ b.classList.toggle('on', on); if (sel === '.like') b.setAttribute('aria-pressed', on); }
+      if (s.textContent !== String(n)){
+        s.style.setProperty('--from', n > +s.textContent ? '12px' : '-12px');
+        s.textContent = n;
+        s.classList.remove('tick'); void s.offsetWidth; s.classList.add('tick');
+      }
+    };
+    set('.like', p.likes_count, p.liked_by_me);
+    set('.talk', p.comments_count);
+    set('.re', p.reposts_count, p.reposted_by_me);
+  });
+}
+
+function sparks(btn){
+  const colors = ['#e02f6b','#6a48ee','#ffc53d','#0d8a5a'];
+  for (let i = 0; i < 8; i++){
+    const s = el(`<svg class="spark" viewBox="0 0 10 10" style="--a:${i * 45}deg"><ellipse cx="5" cy="5" rx="3" ry="5" fill="${colors[i % 4]}"/></svg>`);
+    btn.append(s);
+    setTimeout(() => s.remove(), 720);
+  }
+}
+
+const liking = new Set();
+async function like(id, btn){
+  const p = state.posts.get(id);
+  if (!p || liking.has(id)) return;
+  liking.add(id);
+  const before = [p.liked_by_me, p.likes_count];
+  p.liked_by_me = !p.liked_by_me;
+  p.likes_count += p.liked_by_me ? 1 : -1;
+  syncPost(id);
+  if (p.liked_by_me){
+    btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
+    sparks(btn);
+  }
+  try {
+    const r = await api('/like', {method:'POST', body:{post_id:id}});
+    Object.assign(state.posts.get(id) || p, {liked_by_me: r.liked, likes_count: r.likes_count});
+  } catch (e) {
+    Object.assign(p, {liked_by_me: before[0], likes_count: before[1]});
+    fail(e);
+  }
+  liking.delete(id);
+  if (state.posts.has(id)) syncPost(id);
+}
+
+/* ---------- комментарии ---------- */
+const commentHtml = c => `<div class="comment">${avatar(c.author, 'sm')}<div class="bubble"><header><b>${esc(c.author.display_name)}</b><span>${ago(c.created_at)}</span></header>${esc(c.text)}</div></div>`;
+
+function toggleComments(card){
+  const id = +card.dataset.post;
+  const wrap = $(':scope > .comments', card), box = wrap.firstElementChild;
+  const open = !wrap.classList.contains('open');
+  $(':scope > .acts .talk', card).classList.toggle('on', open);
+  wrap.inert = !open;
+  if (!box.childElementCount){
+    box.innerHTML = `<div class="list"></div><div class="more" hidden><button type="button" class="btn ghost">Показать ещё</button></div>
+      <form class="reply"><input class="input" placeholder="Написать комментарий" aria-label="Комментарий" maxlength="2000" autocomplete="off"><button class="btn" aria-label="Отправить">${icon('send')}</button></form>`;
+    const list = $('.list', box), more = $('.more', box), form = $('form', box);
+    let offset = 0;
+    const shown = new Set();
+    const add = c => { if (!shown.has(c.id)){ shown.add(c.id); list.insertAdjacentHTML('beforeend', commentHtml(c)); } };
+    const load = async () => {
+      list.insertAdjacentHTML('beforeend', spinner());
+      try {
+        const r = await api(`/post/${id}/comments?offset=${offset}&limit=50`);
+        $('.spinner', list).remove();
+        offset += r.items.length;
+        r.items.forEach(add);
+        more.hidden = offset >= r.total || !r.items.length;
+        const p = state.posts.get(id);
+        if (p){ p.comments_count = r.total; syncPost(id); }
+      } catch (e) {
+        $('.spinner', list)?.remove();
+        more.hidden = false;
+        fail(e);
+      }
+    };
+    $('button', more).onclick = e => busy(e.currentTarget, load);
+    form.onsubmit = e => {
+      e.preventDefault();
+      const input = $('input', form), text = input.value.trim();
+      if (!text) return input.focus();
+      busy($('.btn', form), async () => {
+        try {
+          const c = await api('/addcomment', {method:'POST', body:{post_id:id, text}});
+          input.value = '';
+          add(c);
+          const p = state.posts.get(id);
+          if (p){ p.comments_count++; syncPost(id); }
+        } catch (x) { fail(x); }
+      });
+    };
+    load();
+  }
+  void wrap.offsetHeight;
+  wrap.classList.toggle('open', open);
+}
+
+/* ---------- репост ---------- */
+function repost(id){
+  const p = state.posts.get(id);
+  if (p.reposted_by_me) return toast('Вы уже репостнули этот пост', 'bad');
+  const root = p.repost_of || p;
+  const {o, close} = openModal(`<form class="modal">${closeBtn}<h2>Репост</h2>
+    <label class="field"><span>Ваш комментарий, по желанию</span><textarea class="input" maxlength="5000" autofocus></textarea></label>
+    <div class="quote"><b>${esc(root.author.display_name)}</b><div class="body">${esc(root.text.slice(0, 220)) || 'Пост с картинкой'}</div></div>
+    <div class="buttons"><button type="button" class="btn ghost" data-close>Отмена</button><button class="btn pink">${icon('repost')}<span>Репостнуть</span></button></div>
+  </form>`, {label:'Репост'});
+  $('form', o).onsubmit = e => {
+    e.preventDefault();
+    const text = $('textarea', o).value.trim();
+    busy($('.btn.pink', o), async () => {
+      try {
+        const created = await api(`/post/${id}/repost`, {method:'POST', body: text ? {text} : undefined});
+        const original = state.posts.get(root.id) || root;
+        original.reposts_count++;
+        original.reposted_by_me = p.reposted_by_me = true;
+        syncPost(id);
+        if (original.id !== id) syncPost(original.id);
+        close();
+        prependToFeed(created);
+        toast('Репост опубликован');
+      } catch (x) {
+        if (x.status === 409){ p.reposted_by_me = true; syncPost(id); close(); }
+        fail(x);
+      }
+    });
+  };
+}
+
+/* ---------- новый пост и окно про хэштеги ---------- */
+const draft = {text:'', image:null};
+
+function composer(onDone){
+  const node = el(`<form class="composer">
+    <div class="row">${avatar(state.me, '', false)}<textarea rows="2" placeholder="Что у вас расцвело? Не забудьте #хэштеги" aria-label="Текст поста"></textarea></div>
+    <div class="preview" hidden><img alt="Выбранная картинка"><button type="button" class="icon-btn" data-remove aria-label="Убрать картинку">${icon('close')}</button></div>
+    <div class="tagline"></div>
+    <div class="bar">
+      <button type="button" class="icon-btn" data-pick aria-label="Добавить картинку">${icon('image')}</button>
+      <button type="button" class="icon-btn" data-hash aria-label="Вставить хэштег">${icon('hash')}</button>
+      <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+      <span class="grow"></span>
+      <span class="left" aria-live="polite"></span>
+      <svg class="ring" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11"/><circle cx="14" cy="14" r="11" pathLength="1"/></svg>
+      <button class="btn pink">Опубликовать</button>
+    </div>
+  </form>`);
+  const ta = $('textarea', node), file = $('input[type=file]', node), preview = $('.preview', node), submit = $('.btn.pink', node);
+  let tagKey = null;
+  const update = () => {
+    draft.text = ta.value;
+    ta.style.height = 'auto';
+    if (ta.scrollHeight) ta.style.height = ta.scrollHeight + 'px';
+    const n = len(ta.value), ring = $('.ring circle+circle', node);
+    ring.style.strokeDashoffset = 1 - Math.min(n / 5000, 1);
+    ring.style.stroke = n > 5000 ? '#c21c50' : '';
+    $('.left', node).textContent = n > 4500 ? 5000 - n : '';
+    const tags = tagsIn(ta.value);
+    if (tags.join() !== tagKey){
+      tagKey = tags.join();
+      $('.tagline', node).innerHTML = tags.length
+        ? 'Темы поста: ' + tags.map(t => `<span class="chip">#${esc(t)}</span>`).join('')
+        : 'Пока без хэштегов. С ними пост увидит больше людей.';
+    }
+    submit.setAttribute('aria-disabled', n > 5000 || (!ta.value.trim() && !draft.image));
+  };
+  const setImage = data => {
+    draft.image = data;
+    preview.hidden = !data;
+    if (data) $('img', preview).src = data;
+    update();
+  };
+  const take = f => f && readImage(f).then(setImage).catch(fail);
+  ta.value = draft.text;
+  setImage(draft.image);
+  ta.addEventListener('input', update);
+  ta.addEventListener('paste', e => {
+    const f = [...e.clipboardData.files][0];
+    if (f){ e.preventDefault(); take(f); }
+  });
+  $('[data-pick]', node).onclick = () => file.click();
+  $('[data-hash]', node).onclick = () => {
+    ta.setRangeText((ta.selectionStart && !/\s/.test(ta.value[ta.selectionStart - 1]) ? ' ' : '') + '#', ta.selectionStart, ta.selectionEnd, 'end');
+    ta.focus(); update();
+  };
+  $('[data-remove]', node).onclick = () => setImage(null);
+  file.onchange = () => { take(file.files[0]); file.value = ''; };
+  node.addEventListener('dragover', e => { e.preventDefault(); node.classList.add('drag'); });
+  node.addEventListener('dragleave', e => { if (!node.contains(e.relatedTarget)) node.classList.remove('drag'); });
+  node.addEventListener('drop', e => { e.preventDefault(); node.classList.remove('drag'); take(e.dataTransfer.files[0]); });
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); node.requestSubmit(); } });
+
+  const publish = async text => {
+    const body = {};
+    if (text.trim()) body.text = text.trim();
+    if (draft.image) body.image_base64 = draft.image;
+    ta.readOnly = true;
+    try {
+      const post = await api('/addpost', {method:'POST', body});
+      ta.value = '';
+      setImage(null);
+      prependToFeed(post);
+      paintTrends();
+      toast('Пост опубликован');
+      onDone && onDone();
+    } catch (e) {
+      ta.value = text; update();
+      fail(e);
+    } finally {
+      ta.readOnly = false;
+    }
+  };
+  node.addEventListener('submit', e => {
+    e.preventDefault();
+    const text = ta.value;
+    const problem = !text.trim() && !draft.image ? 'Напишите что-нибудь или добавьте картинку'
+      : len(text.trim()) > 5000 ? 'Текст длиннее 5000 символов' : null;
+    if (problem){ toast(problem, 'bad'); return ta.focus(); }
+    if (submit.classList.contains('busy')) return;
+    if (tagsIn(text).length) return busy(submit, () => publish(text));
+    askTags(text, result => busy(submit, () => publish(result)));
+  });
+  node.refresh = () => { ta.value = draft.text; setImage(draft.image); };
+  return node;
+}
+
+const STOP = new Set('этот это эта эти того тому чтобы когда тогда только очень просто какой какая какие который которая которые меня тебя себя свой свои было была были будет будут есть если уже ещё еще всех всем всё все вот там тут где как что для при про над под без или так такой также потом сегодня вчера завтра можно нужно надо даже после перед через около между почти всегда никогда сейчас потому поэтому with this that from have just your about'.split(' '));
+function suggestTags(text){
+  const words = (text.toLowerCase().match(/[\p{L}\p{N}_]{4,}/gu) || []).filter(w => !STOP.has(w) && /\p{L}/u.test(w));
+  const nouns = words.filter(w => !/(ый|ий|ой|ая|яя|ое|ее|ые|ие|ому|ему|ым|ых|их|ли|ла|ло|ал|ил|ть|ся|сь|ешь|ете|ют|ут|ят)$/.test(w));
+  return [...new Set([...topTags(6), ...nouns.slice(0, 4), 'bloom', 'жизнь', 'настроение'])].slice(0, 10);
+}
+
+function bloomer(){
+  const petals = Array.from({length:8}, (_, i) => `<ellipse class="bp" data-a="${i * 45}" cx="0" cy="-17" rx="9" ry="17" fill="${i % 2 ? '#e02f6b' : '#ff6f9f'}"/>`).join('');
+  return `<svg class="bloomer" viewBox="-40 -40 80 80" aria-hidden="true">${petals}<g class="core"><circle r="11" fill="#ffc53d"/><path d="M-5 -1.5l.01 0M5 -1.5l.01 0" stroke="#1c1530" stroke-width="3" stroke-linecap="round"/><path class="mouth" fill="none" stroke="#1c1530" stroke-width="1.8" stroke-linecap="round"/></g></svg>`;
+}
+
+function askTags(text, done){
+  const suggestions = suggestTags(text), chosen = new Set();
+  const {o, close} = openModal(`<div class="modal tags-modal">${closeBtn}
+    ${bloomer()}
+    <h2>Стойте! Добавьте хэштеги</h2>
+    <p class="lead">Настоятельно советуем. Лента подбирает рекомендации именно по хэштегам: без них пост останется только в общем потоке, и на странице темы его никто не найдёт.</p>
+    <div class="chips"></div>
+    <form class="custom"><input class="input" placeholder="Свой хэштег" aria-label="Свой хэштег" maxlength="50" autocomplete="off"><button class="btn ghost">Добавить</button></form>
+    <button type="button" class="btn pink" data-go aria-disabled="true">${icon('hash')}<span>Добавить и опубликовать</span></button>
+    <button type="button" class="skip">Всё равно опубликовать без хэштегов</button>
+  </div>`, {label:'Добавьте хэштеги'});
+  const chips = $('.chips', o), input = $('.custom input', o), go = $('[data-go]', o), modal = $('.modal', o);
+
+  const grow = () => {
+    const k = chosen.size === 0 ? 0 : chosen.size === 1 ? .6 : 1;
+    $$('.bp', o).forEach((p, i) => {
+      p.style.transform = `rotate(${+p.dataset.a * (.18 + .82 * k) - (1 - k) * 25}deg) scale(${.55 + .45 * k})`;
+      p.style.transitionDelay = i * .03 + 's';
+    });
+    $('.mouth', o).setAttribute('d', k === 0 ? 'M-4 6 Q0 2.5 4 6' : k < 1 ? 'M-4 4.5 L4 4.5' : 'M-5 3.5 Q0 9 5 3.5');
+    go.setAttribute('aria-disabled', !chosen.size);
+  };
+  const addChip = t => {
+    if ($$('.chip', chips).some(c => c.dataset.tag === t)) return;
+    chips.append(el(`<button type="button" class="chip" data-tag="${esc(t)}" aria-pressed="false" style="animation-delay:${chips.childElementCount * .035}s">#${esc(t)}</button>`));
+  };
+  const toggle = (t, force) => {
+    const on = force ?? !chosen.has(t);
+    on ? chosen.add(t) : chosen.delete(t);
+    $$('.chip', chips).find(c => c.dataset.tag === t).setAttribute('aria-pressed', on);
+    grow();
+  };
+  const addCustom = () => {
+    const t = input.value.trim().replace(/^#+/, '').toLowerCase();
+    if (!t) return true;
+    if (!/^[\p{L}\p{N}_]+$/u.test(t)){ toast('В хэштеге могут быть только буквы, цифры и _', 'bad'); return false; }
+    addChip(t); toggle(t, true); input.value = '';
+    return true;
+  };
+  suggestions.forEach(addChip);
+  grow();
+  chips.onclick = e => { const c = e.target.closest('.chip'); if (c) toggle(c.dataset.tag); };
+  $('.custom', o).onsubmit = e => { e.preventDefault(); addCustom(); };
+  go.onclick = () => {
+    if (!addCustom()) return;
+    if (!chosen.size){
+      modal.animate([{translate:'0'},{translate:'-10px'},{translate:'10px'},{translate:'-6px'},{translate:'0'}], {duration:400});
+      return toast('Выберите хотя бы один хэштег', 'bad');
+    }
+    const tail = [...chosen].map(t => '#' + t).join(' ');
+    const result = (text.trim() ? text.trim() + '\n\n' : '') + tail;
+    if (len(result) > 5000) return toast('С хэштегами получается длиннее 5000 символов, сократите текст', 'bad');
+    close(); done(result);
+  };
+  $('.skip', o).onclick = () => { close(); done(text); };
+}
+
+function openComposer(){
+  const inline = $('main .composer');
+  if (inline){
+    inline.scrollIntoView({behavior:'smooth', block:'center'});
+    return $('textarea', inline).focus({preventScroll:true});
+  }
+  const {o, close} = openModal(`<div class="modal">${closeBtn}<h2 style="margin-bottom:16px">Новый пост</h2></div>`, {label:'Новый пост'});
+  const c = composer(close);
+  $('.modal', o).append(c);
+  c.refresh();
+  $('textarea', c).focus();
+}
+
+function prependToFeed(post){
+  const list = state.feed && $('.list', state.feed.el);
+  if (!list) return remember(post);
+  state.feed.seen.add(post.id);
+  $('.empty', state.feed.el)?.remove();
+  list.prepend(postCard(post));
+}
+
+/* ---------- списки ---------- */
+function skeletons(){
+  return Array.from({length:3}, () => `<div class="post"><header><div class="skel ava"></div><div class="who"><div class="skel" style="width:140px;height:13px"></div><div class="skel" style="width:90px;height:11px;margin-top:8px"></div></div></header><div class="skel" style="height:13px;margin-top:16px"></div><div class="skel" style="height:13px;width:70%;margin-top:9px"></div></div>`).join('');
+}
+
+function emptyState(title, text, action = ''){
+  return `<div class="empty">${flowerSvg('#c9bdfa', 6)}<h2>${esc(title)}</h2><p>${esc(text)}</p>${action}</div>`;
+}
+
+/* бесконечная прокрутка: load() возвращает true, если есть ещё */
+function scroller(box, load){
+  const foot = el('<div></div>');
+  box.append(foot);
+  let loading = false, done = false, failed = false, visible = false;
+  const next = async () => {
+    if (loading || done || failed) return;
+    loading = true;
+    foot.innerHTML = box.querySelector('.post') ? spinner() : skeletons();
+    try {
+      done = !(await load());
+      foot.innerHTML = '';
+    } catch (e) {
+      failed = true;
+      foot.innerHTML = `<div class="empty"><p>${esc(e.message)}</p><button type="button" class="btn ghost">Повторить</button></div>`;
+      $('button', foot).onclick = () => { failed = false; next(); };
+    }
+    loading = false;
+    if (visible && foot.isConnected) requestAnimationFrame(next);
+  };
+  const observer = new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) next(); }, {rootMargin:'500px'});
+  observer.observe(foot);
+  next();
+  return observer;
+}
+
+function cleanup(){
+  state.run++;
+  if (state.observer){ state.observer.disconnect(); state.observer = null; }
+}
+
+/* ---------- экраны ---------- */
+const searchForm = q => `<form class="search mobile-search" role="search">${icon('search')}<input class="input" name="q" value="${esc(q)}" placeholder="Поиск или #хэштег" aria-label="Поиск" autocomplete="off"></form>`;
+const head = (title, extra = '', back = true) => `<div class="head">${back ? `<button type="button" class="icon-btn" data-act="back" aria-label="Назад">${icon('back')}</button>` : ''}<h1>${esc(title)}</h1>${extra}</div>`;
+
+function makeFeed(userId){
+  const view = el(`<div class="view">${head(userId ? 'Лента пользователя' : 'Лента', `<button type="button" class="icon-btn refresh" data-act="refresh" aria-label="Обновить ленту">${icon('refresh')}</button>`, !!userId)}<div class="compose-slot"></div><div class="feed-body"><div class="list"></div></div></div>`);
+  if (!userId) $('.compose-slot', view).append(composer());
+  return {el:view, userId, cursor:null, seen:new Set(), ended:false, started:false, scroll:0};
+}
+
+async function loadFeedPage(feed){
+  const body = $('.feed-body', feed.el), list = $('.list', feed.el);
+  const path = feed.userId ? `/feed/${feed.userId}` : '/feed';
+  const r = await api(path + (feed.cursor ? `?cursor=${encodeURIComponent(feed.cursor)}` : ''));
+  let i = 0;
+  r.items.forEach(p => { if (!feed.seen.has(p.id)){ feed.seen.add(p.id); list.append(postCard(p, i++)); } });
+  feed.cursor = r.next_cursor;
+  feed.ended = !r.has_more || !r.next_cursor;
+  paintTrends();
+  if (feed.ended) body.insertAdjacentHTML('beforeend', feed.seen.size
+    ? '<div class="empty"><p>Вы посмотрели всю ленту</p></div>'
+    : emptyState('Пока тихо', 'Напишите первый пост, и здесь станет веселее.'));
+  return !feed.ended;
+}
+
+function showFeed(main, feed){
+  main.append(feed.el);
+  $('.composer', feed.el)?.refresh();
+  $$('[data-post]', feed.el).forEach(c => syncPost(+c.dataset.post));
+  if (feed.ended) return;
+  const body = $('.feed-body', feed.el);
+  body.replaceChildren($('.list', body));
+  state.observer = scroller(body, () => feed.pending ||= loadFeedPage(feed).finally(() => { feed.pending = null; }));
+}
+
+/* список постов с offset */
+function pagedPosts(box, url, onFirst){
+  const list = el('<div class="list"></div>');
+  box.append(list);
+  let offset = 0;
+  const run = state.run;
+  state.observer = scroller(box, async () => {
+    const r = await api(url(offset));
+    if (run !== state.run) return false;
+    const items = r.items || r.posts, total = r.total ?? r.posts_total;
+    if (offset === 0) onFirst?.(r);
+    items.forEach((p, i) => { if (!$(`[data-post="${p.id}"]`, list)) list.append(postCard(p, i)); });
+    offset += 20;
+    paintTrends();
+    const more = offset < Math.max(total, r.users_total || 0);
+    if (!more && !list.childElementCount && !$('.person', box)) box.insertAdjacentHTML('beforeend', emptyState('Ничего не нашлось', 'Здесь пока нет постов.'));
+    if (r.users) addPeople(box, r.users);
+    return more;
+  });
+}
+
+function addPeople(box, users){
+  if (!users.length) return;
+  $('.empty', box)?.remove();
+  let people = $('.people', box);
+  if (!people){ people = el('<div class="people"></div>'); box.prepend(people); }
+  users.forEach((u, i) => {
+    if ($(`[data-user="${u.id}"]`, people)) return;
+    people.insertAdjacentHTML('beforeend', `<a class="person" data-user="${u.id}" style="animation-delay:${Math.min(i, 8) * .05}s" href="#/user/${encodeURIComponent(u.username)}">${avatar(u, '', false)}<div class="who"><b>${esc(u.display_name)}</b><small>@${esc(u.username)}${u.bio ? ', ' + esc(u.bio) : ''}</small></div></a>`);
+  });
+}
+
+function showSearch(main, q){
+  const view = el(`<div class="view">${head('Поиск', '', false)}${searchForm(q)}<div class="results"></div></div>`);
+  main.append(view);
+  const box = $('.results', view);
+  const side = $('aside input');
+  if (side) side.value = q;
+  if (!q){
+    box.innerHTML = emptyState('Что будем искать?', 'Людей и посты по словам, темы по #хэштегу.');
+    const tags = topTags(12);
+    if (tags.length) box.insertAdjacentHTML('beforeend', `<div class="chips" style="justify-content:center">${tags.map(t => `<a class="chip" href="#/tag/${encodeURIComponent(t)}">#${esc(t)}</a>`).join('')}</div>`);
+    return;
+  }
+  pagedPosts(box, o => `/search?q=${encodeURIComponent(q)}&offset=${o}&limit=20`);
+}
+
+function showTag(main, tag){
+  const view = el(`<div class="view">${head('#' + tag)}<div class="results"></div></div>`);
+  main.append(view);
+  pagedPosts($('.results', view), o => `/hashtag/${encodeURIComponent(tag)}?offset=${o}&limit=20`, r => {
+    $('h1', view).insertAdjacentHTML('afterend', `<span class="chip">${r.total} ${word(r.total, 'пост', 'поста', 'постов')}</span>`);
+  });
+}
+
+async function showPost(main, id){
+  const view = el(`<div class="view">${head('Пост')}<div class="results">${skeletons()}</div></div>`);
+  main.append(view);
+  const run = state.run;
+  try {
+    const p = await api('/post/' + encodeURIComponent(id));
+    if (run !== state.run) return;
+    const card = postCard(p);
+    $('.results', view).replaceChildren(card);
+    toggleComments(card);
+    paintTrends();
+  } catch (e) {
+    if (run === state.run) $('.results', view).innerHTML = emptyState('Не получилось открыть пост', e.message);
+  }
+}
+
+async function showUser(main, ident){
+  const view = el(`<div class="view">${head('Профиль')}<div class="who-box">${spinner()}</div><div class="results"></div></div>`);
+  main.append(view);
+  const run = state.run;
+  try {
+    const u = await api('/user/' + encodeURIComponent(ident));
+    if (run !== state.run) return;
+    const mine = u.id === state.me.id;
+    if (mine) paintNav('me');
+    $('.who-box', view).innerHTML = `<section class="profile view">
+      <div class="top">${avatar(u, 'xl', false)}<div class="who" style="min-width:0"><h2 style="overflow-wrap:anywhere">${esc(u.display_name)}</h2><small>@${esc(u.username)}</small><small>В Bloom с ${new Date(u.created_at).toLocaleDateString('ru-RU', {day:'numeric', month:'long', year:'numeric'})}</small></div></div>
+      ${u.bio ? `<p class="bio">${linkTags(u.bio)}</p>` : ''}
+      <div class="stats"><span><b data-count="${u.posts_count}">0</b>${word(u.posts_count, 'пост', 'поста', 'постов')}</span><span><b data-count="${u.likes_received}">0</b>${word(u.likes_received, 'лайк получен', 'лайка получено', 'лайков получено')}</span></div>
+      <div class="buttons">${mine ? '<button type="button" class="btn ghost" data-edit>Изменить профиль</button>' : `<a class="btn ghost" href="#/feed/${u.id}">Лента глазами пользователя</a>`}</div>
+    </section>`;
+    $$('[data-count]', view).forEach(b => {
+      const to = +b.dataset.count, start = performance.now();
+      const step = now => {
+        const k = Math.max(0, Math.min((now - start) / 800, 1));
+        b.textContent = Math.round(to * (1 - (1 - k) ** 3));
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    if (mine) $('[data-edit]', view).onclick = () => editProfile(u);
+    pagedPosts($('.results', view), o => `/user/${u.id}/posts?offset=${o}&limit=20`);
+  } catch (e) {
+    if (run === state.run) $('.who-box', view).innerHTML = emptyState('Не получилось открыть профиль', e.message);
+  }
+}
+
+function editProfile(u){
+  let ava = null; // null: не менять, '': удалить
+  const {o, close} = openModal(`<form class="modal">${closeBtn}<h2>Ваш профиль</h2>
+    <div style="display:flex;gap:14px;align-items:center;margin-top:18px;flex-wrap:wrap">
+      <span class="slot">${avatar(u, 'xl', false)}</span>
+      <button type="button" class="btn ghost" data-pick>Новое фото</button>
+      <button type="button" class="btn ghost" data-drop ${u.avatar_url ? '' : 'hidden'}>Удалить фото</button>
+      <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+    </div>
+    <label class="field"><span>Отображаемое имя</span><input class="input" name="display_name" required maxlength="64" value="${esc(u.display_name)}"></label>
+    <label class="field"><span>Имя пользователя</span><input class="input" name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" value="${esc(u.username)}"></label>
+    <label class="field"><span>О себе</span><textarea class="input" name="bio" maxlength="500">${esc(u.bio)}</textarea></label>
+    <p class="err" role="alert" hidden></p>
+    <div class="buttons"><button type="button" class="btn ghost" data-close>Отмена</button><button class="btn pink">Сохранить</button></div>
+  </form>`, {label:'Изменить профиль'});
+  const file = $('input[type=file]', o), slot = $('.slot', o), drop = $('[data-drop]', o), err = $('.err', o);
+  $('[data-pick]', o).onclick = () => file.click();
+  file.onchange = () => file.files[0] && readImage(file.files[0]).then(d => {
+    ava = d;
+    slot.innerHTML = `<span class="ava xl" style="animation:pop .4s var(--spring)"><img src="${esc(d)}" alt=""></span>`;
+    drop.hidden = false;
+  }).catch(fail);
+  drop.onclick = () => { ava = ''; slot.innerHTML = avatar({...u, avatar_url:null}, 'xl', false); drop.hidden = true; };
+  $('form', o).onsubmit = e => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    if (ava !== null) body.avatar_base64 = ava;
+    err.hidden = true;
+    busy($('.btn.pink', o), async () => {
+      try {
+        state.me = await api(`/user/${state.me.id}/edit`, {method:'PATCH', body});
+        close();
+        paintMe();
+        state.feed = null;
+        toast('Профиль сохранён');
+        const target = '#/user/' + encodeURIComponent(state.me.username);
+        location.hash === target ? route() : history.replaceState(null, '', target) || route();
+      } catch (x) { err.textContent = x.message; err.hidden = false; }
+    });
+  };
+}
+
+/* ---------- маршруты ---------- */
+function route(){
+  if (!state.me) return;
+  const main = $('main');
+  if (state.feed && state.feed.el.isConnected) state.feed.scroll = scrollY;
+  cleanup();
+  modals.slice().forEach(m => m.close());
+  main.replaceChildren();
+  const [path, query = ''] = location.hash.slice(1).split('?');
+  const [, page = '', raw = ''] = path.split('/');
+  let arg = raw;
+  try { arg = decodeURIComponent(raw); } catch {}
+  let scroll = 0;
+  if (page === 'search'){ paintNav('search'); showSearch(main, new URLSearchParams(query).get('q') || ''); }
+  else if (page === 'tag' && arg){ paintNav('search'); showTag(main, arg.toLowerCase()); }
+  else if (page === 'post' && arg){ paintNav(''); showPost(main, arg); }
+  else if (page === 'user' && arg){ paintNav(arg.toLowerCase() === state.me.username.toLowerCase() ? 'me' : ''); showUser(main, arg); }
+  else if (page === 'feed' && /^\d+$/.test(arg)){ paintNav(''); showFeed(main, makeFeed(+arg)); }
+  else {
+    paintNav('feed');
+    state.feed = state.feed || makeFeed(null);
+    scroll = state.feed.scroll;
+    showFeed(main, state.feed);
+  }
+  scrollTo(0, scroll);
+}
+
+/* ---------- события ---------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (!t){
+    if (e.target.closest('a[href="#/"]') && (location.hash === '#/' || !location.hash)) scrollTo({top:0, behavior:'smooth'});
+    return;
+  }
+  const card = t.closest('[data-post]'), id = card && +card.dataset.post;
+  switch (t.dataset.act){
+    case 'like': like(id, t); break;
+    case 'comments': toggleComments(card); break;
+    case 'repost': repost(id); break;
+    case 'share': {
+      const url = location.href.split('#')[0] + '#/post/' + id;
+      (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject())
+        .then(() => toast('Ссылка скопирована'), () => { location.hash = '#/post/' + id; });
+      break;
+    }
+    case 'zoom': openModal(`<img src="${esc($('img', t).src)}" alt="Картинка из поста" data-close>`, {cls:'lightbox', label:'Картинка'}); break;
+    case 'open': if (!e.target.closest('a,button')) location.hash = '#/post/' + t.dataset.id; break;
+    case 'compose': openComposer(); break;
+    case 'logout': logout(); break;
+    case 'back': history.length > 1 ? history.back() : (location.hash = '#/'); break;
+    case 'refresh': {
+      t.classList.add('spinning');
+      const current = location.hash.match(/^#\/feed\/(\d+)/);
+      if (!current) state.feed = null;
+      setTimeout(route, 350);
+      break;
+    }
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.matches('.quote[data-act=open]')) location.hash = '#/post/' + e.target.dataset.id;
+});
+document.addEventListener('submit', e => {
+  if (!e.target.matches('.search')) return;
+  e.preventDefault();
+  const q = e.target.q.value.trim();
+  const next = q ? '#/search?q=' + encodeURIComponent(q) : '#/search';
+  location.hash === next ? route() : (location.hash = next);
+});
+addEventListener('hashchange', route);
+
+/* ---------- запуск ---------- */
+async function boot(){
+  if (!state.token) return renderAuth();
+  $('#app').innerHTML = spinner();
+  try {
+    state.me = await api('/me');
+    renderShell();
+    route();
+  } catch (e) {
+    if (e.status === 401) return;
+    $('#app').innerHTML = emptyState('Bloom сейчас недоступен', e.message, '<button type="button" class="btn">Повторить</button>');
+    $('#app .btn').onclick = boot;
+  }
+}
+boot();
+</script>
+</body>
+</html>
