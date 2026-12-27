@@ -97,6 +97,25 @@ textarea.input{resize:vertical;min-height:90px}
 .tabs i{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);background:#fff;border-radius:99px;box-shadow:0 3px 10px -4px rgba(60,30,120,.35);transition:transform .45s var(--spring)}
 .tabs.second i{transform:translateX(100%)}
 .auth form .btn{width:100%;margin-top:22px}
+.tabs[hidden]+form{margin-top:12px}
+.lead{color:var(--muted);margin-top:8px;overflow-wrap:anywhere}
+.lead b{color:var(--ink);font-weight:600}
+.cells{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:18px}
+.cells i{display:grid;place-items:center;height:60px;border:1.5px solid var(--line);border-radius:16px;font:700 24px var(--display);font-style:normal;transition:border-color .25s,background .25s,transform .3s var(--spring),box-shadow .25s}
+.cells i.full{border-color:var(--violet);background:var(--violet-soft);animation:beat .35s var(--ease)}
+.cells input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:text}
+.cells input:focus~i.next{border-color:var(--violet);box-shadow:0 0 0 4px var(--violet-soft);transform:translateY(-3px)}
+.cells.wrong{animation:shake .4s}
+.cells.wrong i{border-color:#c21c50;background:var(--pink-soft)}
+.plane{width:96px;height:72px;margin:0 0 6px;overflow:visible}
+.plane .body{animation:fly 3s ease-in-out infinite}
+.plane .trail{stroke-dasharray:4 7;animation:trail 1s linear infinite}
+@keyframes fly{50%{transform:translate(6px,-7px) rotate(-4deg)}}
+@keyframes trail{to{stroke-dashoffset:-22}}
+.aux{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;margin-top:16px;font-size:14px}
+.aux button{padding:0}
+.aux button:disabled{color:var(--muted);cursor:default;background:none}
+.forgot{display:block;margin:10px 0 0 auto;font-size:14px}
 
 /* ---------- каркас ---------- */
 .shell{display:grid;grid-template-columns:230px minmax(0,620px) 280px;gap:36px;justify-content:center;padding:0 20px;min-height:100vh}
@@ -345,7 +364,6 @@ h2 .verified{width:22px;height:22px}
 .row-user{display:flex;align-items:center;gap:8px;animation:rise .4s var(--ease) both}
 .row-user .person{flex:1;min-width:0;animation:none}
 .row-user .follow{min-width:0;min-height:36px;padding:0 14px;font-size:14px}
-.ptabs{margin:16px 0 4px}
 
 /* уведомления */
 .badge{position:absolute;left:28px;top:4px;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:var(--pink);color:#fff;font:600 11px/19px 'Onest',sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2px #fff;animation:pop .45s var(--spring)}
@@ -988,51 +1006,51 @@ async function pollActivity(){
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state.me) pollActivity(); });
 
 const KINDS = {
-  follow:{icon:'user', cls:'follow-k', mine:'теперь читает вас', other:'подписка'},
-  like:{icon:'heart', cls:'like', mine:'ставит лайк вашему посту', other:'лайк посту'},
-  comment:{icon:'talk', cls:'comment', mine:'комментирует ваш пост', other:'комментарий к посту'},
-  repost:{icon:'repost', cls:'repost', mine:'репостит ваш пост', other:'репост поста'},
-  mention:{icon:'at', cls:'mention', mine:'отмечает вас', other:'отметка'}
+  follow:{icon:'user', cls:'follow-k', text:'теперь читает вас'},
+  like:{icon:'heart', cls:'like', text:'ставит лайк вашему посту'},
+  comment:{icon:'talk', cls:'comment', text:'комментирует ваш пост'},
+  repost:{icon:'repost', cls:'repost', text:'репостит ваш пост'},
+  mention:{icon:'at', cls:'mention', text:'отмечает вас'}
 };
-function noticeHtml(n, own, fresh, i){
-  const k = KINDS[n.type] || {icon:'bell', cls:'comment', mine:'новое событие', other:'новое событие'};
+function noticeHtml(n, fresh, i){
+  const k = KINDS[n.type] || {icon:'bell', cls:'comment', text:'новое событие'};
   const who = '#/user/' + encodeURIComponent(n.actor.username);
   const href = n.post ? '#/post/' + n.post.id : who;
   const where = n.type === 'mention' ? (n.comment_id ? ' в комментарии' : ' в посте') : '';
   return `<div class="notice ${fresh ? 'new' : ''}" style="--d:${Math.min(i, 8) * .05}s" data-act="goto" data-href="${href}" tabindex="0" role="link">
     <span class="pic">${avatar(n.actor, '', false)}<span class="kind ${k.cls}">${icon(k.icon)}</span></span>
-    <div class="txt"><p><a href="${who}">${esc(n.actor.display_name)}</a>${n.actor.is_verified ? ' ' + verifiedSvg.replace('class="verified"', 'class="verified" style="display:inline;vertical-align:-3px"') : ''} ${own ? k.mine : ': ' + k.other}${where}</p>
+    <div class="txt"><p><a href="${who}">${esc(n.actor.display_name)}</a>${n.actor.is_verified ? ' ' + verifiedSvg.replace('class="verified"', 'class="verified" style="display:inline;vertical-align:-3px"') : ''} ${k.text}${where}</p>
     ${n.post ? `<p class="snip">${esc(n.post.text || 'Пост с картинкой')}</p>` : ''}<small>${ago(n.created_at)}</small></div>
   </div>`;
 }
-function activityList(box, path, own){
+function activityList(box){
   const list = el('<div class="list"></div>');
   box.append(list);
   const run = state.run, seen = new Set();
   let cursor = null, fresh = null;
   state.observer = scroller(box, async () => {
-    const r = await api(path + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''));
+    const r = await api('/activity' + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''));
     if (run !== state.run) return false;
     if (fresh === null){
-      fresh = own && !state.viewer ? (r.unread || 0) : 0;
+      fresh = state.viewer ? 0 : (r.unread || 0);
       if (fresh) api('/activity/read', {method:'POST'}).then(() => setUnread(0), () => {});
     }
     let i = 0;
     r.items.forEach(n => {
       if (seen.has(n.id)) return;
       seen.add(n.id);
-      list.insertAdjacentHTML('beforeend', noticeHtml(n, own, fresh-- > 0, i++));
+      list.insertAdjacentHTML('beforeend', noticeHtml(n, fresh-- > 0, i++));
     });
     cursor = r.next_cursor;
     const more = !!(r.has_more && cursor);
-    if (!more && !seen.size) box.insertAdjacentHTML('beforeend', emptyState('Пока тихо', own ? 'Здесь появятся подписки, лайки, комментарии, репосты и отметки.' : 'У пользователя ещё нет событий.'));
+    if (!more && !seen.size) box.insertAdjacentHTML('beforeend', emptyState('Пока тихо', 'Здесь появятся подписки, лайки, комментарии, репосты и отметки.'));
     return more;
   });
 }
 function showActivity(main){
   const view = el(`<div class="view">${head('Уведомления', `<button type="button" class="icon-btn refresh" data-act="refresh" aria-label="Обновить">${icon('refresh')}</button>`, false)}<div class="results"></div></div>`);
   main.append(view);
-  activityList($('.results', view), '/activity', true);
+  activityList($('.results', view));
 }
 
 /* ---------- жалобы ---------- */
@@ -1111,8 +1129,35 @@ function garden(){
   }).join('')}</svg>`;
 }
 
+/* незавершённое подтверждение переживает перезагрузку: за кодом уходят в почту */
+const pending = {
+  get(){ try { return JSON.parse(store.get('bloom_pending')); } catch { return null; } },
+  set(v){ store.set('bloom_pending', v && JSON.stringify(v)); }
+};
+const plane = () => `<svg class="plane" viewBox="0 0 96 72" aria-hidden="true">
+  <path class="trail" d="M4 66 C 22 66, 26 48, 40 46" fill="none" stroke="#b79cff" stroke-width="2.500" stroke-linecap="round"/>
+  <g class="body"><path d="M34 32 L90 8 L68 58 L55 43 Z" fill="#efebff" stroke="#6a48ee" stroke-width="2.500" stroke-linejoin="round"/><path d="M90 8 L55 43 L54 57 L61 49" fill="#d9ccff" stroke="#6a48ee" stroke-width="2.500" stroke-linejoin="round"/></g>
+</svg>`;
+/* сколько секунд осталось; max страхует от неверных часов на устройстве */
+const secondsTo = (iso, max) => Math.max(0, Math.min(max, Math.ceil((new Date(iso) - Date.now()) / 1000) || 0));
+const clock = n => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+let authTimer = null;
+
+async function finishAuth(r, message){
+  clearInterval(authTimer);
+  pending.set(null);
+  state.token = r.token;
+  state.me = r.user;
+  state.viewer = r.role === 'viewer';
+  store.set('bloom_token', r.token);
+  if (state.viewer) await loadMe().catch(() => {});
+  enterApp();
+  if (!state.viewer) toast(message);
+}
+
 function renderAuth(){
   cleanup();
+  clearInterval(authTimer);
   $('#app').innerHTML = `
   <div class="auth">
     <section class="garden">
@@ -1125,55 +1170,175 @@ function renderAuth(){
     </section>
     <section class="auth-side">
       <div class="auth-box">
-        <h2>Добро пожаловать</h2>
+        <h2></h2>
         <div class="tabs" role="tablist">
           <i></i>
-          <button type="button" role="tab" data-mode="login" aria-selected="true">Вход</button>
-          <button type="button" role="tab" data-mode="signup" aria-selected="false">Регистрация</button>
+          <button type="button" role="tab" data-mode="login">Вход</button>
+          <button type="button" role="tab" data-mode="signup">Регистрация</button>
         </div>
         <form></form>
       </div>
     </section>
   </div>`;
-  const form = $('.auth form');
-  let mode = 'login';
-  const paint = () => {
-    const s = mode === 'signup';
-    form.innerHTML = `<div class="view">
-      ${s ? `<label class="field"><span>Почта</span><input class="input" name="email" type="email" required autocomplete="email"></label>
-      <label class="field"><span>Имя пользователя (латиница, цифры и _)</span><input class="input" name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" autocomplete="username"></label>`
-      : `<label class="field"><span>Имя пользователя или почта</span><input class="input" name="login" required autocomplete="username"></label>`}
-      <label class="field"><span>${s ? 'Пароль, от 6 символов' : 'Пароль'}</span><input class="input" name="password" type="password" required ${s ? 'minlength="6" maxlength="128"' : ''} autocomplete="${s ? 'new-password' : 'current-password'}"></label>
-      <p class="err" role="alert" hidden></p>
-      <button class="btn pink">${s ? 'Создать аккаунт' : 'Войти'}</button></div>`;
+  const box = $('.auth-box'), title = $('h2', box), tabs = $('.tabs', box), form = $('form', box);
+  let mode, data = {};
+
+  const field = (label, attrs) => `<label class="field"><span>${label}</span><input class="input" ${attrs}></label>`;
+  const newPassword = (name, label) => field(label, `name="${name}" type="password" required minlength="6" maxlength="128" autocomplete="new-password"`);
+  const submit = text => `<p class="err" role="alert" hidden></p><button class="btn pink">${text}</button>`;
+  const cells = () => `<div class="cells"><input name="code" inputmode="numeric" autocomplete="one-time-code" aria-label="Код из письма, 6 цифр">${'<i></i>'.repeat(6)}</div>`;
+  const aux = back => `<div class="aux"><button type="button" class="link" data-resend></button><button type="button" class="link" data-go="${back}">Назад</button></div>`;
+  const sentTo = () => data.email
+    ? `<p class="lead">${data.sent ? 'Отправили' : 'Введите'} 6 цифр ${data.sent ? 'на' : 'из письма на'} <b>${esc(data.email)}</b>. Если письма нет, проверьте папку «Спам».</p>`
+    : `<p class="lead">Почта ещё не подтверждена. Укажите адрес, с которым регистрировались.</p>${field('Почта', 'name="email" type="email" required autocomplete="email"')}`;
+
+  const SCREENS = {
+    login: () => ['Добро пожаловать', field('Имя пользователя или почта', `name="login" required autocomplete="username" value="${esc(data.login || '')}"`)
+      + field('Пароль', 'name="password" type="password" required autocomplete="current-password"')
+      + '<button type="button" class="link forgot" data-go="forgot">Забыли пароль?</button>' + submit('Войти')],
+    signup: () => ['Добро пожаловать', field('Почта', 'name="email" type="email" required autocomplete="email"')
+      + field('Имя пользователя (латиница, цифры и _)', 'name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" autocomplete="username"')
+      + newPassword('password', 'Пароль, от 6 символов') + submit('Получить код')
+      + '<div class="aux"><button type="button" class="link" data-unverified hidden>Уже есть код? Подтвердить почту</button></div>'],
+    verify: () => ['Подтвердите почту', plane() + sentTo() + cells() + '<p class="hint" data-expires></p>' + submit('Подтвердить') + aux('login')],
+    forgot: () => ['Восстановление пароля', `<p class="lead">Укажите почту аккаунта, пришлём на неё код.</p>`
+      + field('Почта', `name="email" type="email" required autocomplete="email" value="${esc(data.email || '')}"`) + submit('Получить код')
+      + '<div class="aux"><button type="button" class="link" data-go="login">Назад ко входу</button></div>'],
+    reset: () => ['Новый пароль', plane() + `<p class="lead">Если аккаунт <b>${esc(data.email)}</b> существует, на почту пришёл код.</p>`
+      + cells() + '<p class="hint" data-expires></p>' + newPassword('new_password', 'Новый пароль, от 6 символов') + newPassword('repeat', 'Новый пароль ещё раз')
+      + submit('Сменить пароль') + aux('forgot')]
   };
-  paint();
-  $('.tabs').addEventListener('click', e => {
+
+  const error = msg => { const err = $('.err', form); err.textContent = msg; err.hidden = false; };
+
+  const tick = () => {
+    const resend = $('[data-resend]', form), expires = $('[data-expires]', form);
+    if (!resend || !form.isConnected) return clearInterval(authTimer);
+    const wait = secondsTo(data.resend_available_at, 60);
+    resend.disabled = wait > 0 || resend.dataset.busy === '1';
+    resend.textContent = wait ? `Отправить ещё раз через ${clock(wait)}` : data.sent ? 'Отправить ещё раз' : 'Прислать новый код';
+    if (!data.code_expires_at){ expires.textContent = ''; return; }
+    const left = secondsTo(data.code_expires_at, 600);
+    expires.textContent = left ? `Код действует ещё ${clock(left)}` : 'Срок действия кода вышел, запросите новый.';
+  };
+
+  const paintCells = () => {
+    const input = $('.cells input', form);
+    if (!input) return;
+    input.value = input.value.replace(/\D/g, '').slice(0, 6);
+    $$('.cells i', form).forEach((c, i) => {
+      c.textContent = input.value[i] || '';
+      c.classList.toggle('full', i < input.value.length);
+      c.classList.toggle('next', i === Math.min(input.value.length, 5));
+    });
+  };
+
+  const go = (next, extra = {}) => {
+    mode = next;
+    data = {...data, ...extra};
+    clearInterval(authTimer);
+    const [heading, html] = SCREENS[mode]();
+    title.textContent = heading;
+    tabs.hidden = !(mode === 'login' || mode === 'signup');
+    tabs.classList.toggle('second', mode === 'signup');
+    $$('button', tabs).forEach(b => b.setAttribute('aria-selected', b.dataset.mode === mode));
+    form.innerHTML = `<div class="view">${html}</div>`;
+    paintCells();
+    if (mode === 'verify' || mode === 'reset'){
+      pending.set({mode, ...data, password:undefined, login:undefined});
+      tick();
+      authTimer = setInterval(tick, 500);
+      ($('input[name=email]', form) || $('.cells input', form)).focus({preventScroll:true});
+    } else pending.set(null);
+  };
+
+  tabs.addEventListener('click', e => {
     const b = e.target.closest('button');
-    if (!b || b.dataset.mode === mode) return;
-    mode = b.dataset.mode;
-    $('.tabs').classList.toggle('second', mode === 'signup');
-    $$('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
-    paint();
+    if (b && b.dataset.mode !== mode) go(b.dataset.mode);
   });
+
+  form.addEventListener('input', e => {
+    if (e.target.name !== 'code') return;
+    $('.err', form).hidden = true;
+    $('.cells', form).classList.remove('wrong');
+    paintCells();
+    if (mode === 'verify' && e.target.value.length === 6) form.requestSubmit();
+  });
+
+  form.addEventListener('click', async e => {
+    const to = e.target.closest('[data-go]');
+    if (to) return go(to.dataset.go);
+    if (e.target.closest('[data-unverified]')){
+      const email = $('input[name=email]', form).value.trim();
+      return go('verify', {email, sent:false, code_expires_at:null, resend_available_at:null});
+    }
+    const resend = e.target.closest('[data-resend]');
+    if (!resend || resend.disabled) return;
+    const typed = $('input[name=email]', form);
+    if (typed && !typed.reportValidity()) return;
+    const email = data.email || typed.value.trim(), current = mode;
+    resend.dataset.busy = '1'; resend.disabled = true;
+    try {
+      /* для восстановления снова /password/forgot: он не выдаёт, есть ли такая почта */
+      const r = current === 'reset'
+        ? await api('/password/forgot', {method:'POST', body:{email}})
+        : await api('/resend-code', {method:'POST', body:{email, purpose:'signup'}});
+      if (mode === current){
+        go(current, {email, sent:true, code_expires_at:r.code_expires_at, resend_available_at:r.resend_available_at});
+        toast('Код отправлен');
+      }
+    } catch (x) { if (mode === current) error(x.message); }
+    delete resend.dataset.busy;
+  });
+
   form.addEventListener('submit', e => {
     e.preventDefault();
-    const body = Object.fromEntries(new FormData(form));
+    const body = Object.fromEntries(new FormData(form)), current = mode, button = $('.btn', form);
     const err = $('.err', form);
     err.hidden = true;
-    busy($('.btn', form), async () => {
+    const email = (body.email || data.email || '').trim();
+    if (current === 'verify' || current === 'reset'){
+      if (!/^\d{6}$/.test(body.code)){ $('.cells', form).classList.add('wrong'); return error('Введите все 6 цифр кода'); }
+      if (current === 'reset' && body.new_password !== body.repeat) return error('Пароли не совпадают');
+    }
+    busy(button, async () => {
       try {
-        const r = await api('/' + mode, {method:'POST', body});
-        state.token = r.token;
-        state.me = r.user;
-        state.viewer = r.role === 'viewer';
-        store.set('bloom_token', r.token);
-        if (state.viewer) await loadMe().catch(() => {});
-        enterApp();
-        if (!state.viewer) toast(mode === 'signup' ? 'Аккаунт создан' : 'С возвращением, ' + r.user.display_name);
-      } catch (x) { err.textContent = x.message; err.hidden = false; }
+        if (current === 'login'){
+          await finishAuth(await api('/login', {method:'POST', body}), 'С возвращением');
+        } else if (current === 'signup'){
+          const r = await api('/signup', {method:'POST', body});
+          go('verify', {email:r.email, sent:true, code_expires_at:r.code_expires_at, resend_available_at:r.resend_available_at});
+        } else if (current === 'verify'){
+          await finishAuth(await api('/verify-email', {method:'POST', body:{email, code:body.code}}), 'Почта подтверждена');
+        } else if (current === 'forgot'){
+          const r = await api('/password/forgot', {method:'POST', body:{email}});
+          go('reset', {email, sent:true, code_expires_at:r.code_expires_at, resend_available_at:r.resend_available_at});
+        } else {
+          await finishAuth(await api('/password/reset', {method:'POST', body:{email, code:body.code, new_password:body.new_password}}), 'Пароль изменён');
+        }
+      } catch (x) {
+        if (mode !== current || !form.isConnected) return;
+        if (current === 'login' && x.status === 403){
+          const login = body.login.trim();
+          return go('verify', {login, email:login.includes('@') ? login : '', sent:false, code_expires_at:null, resend_available_at:null});
+        }
+        if (current === 'signup' && x.status === 409){
+          $('[data-unverified]', form).hidden = false;
+          return error(x.message.includes('resend') ? 'Эта почта уже зарегистрирована, но не подтверждена.' : x.message);
+        }
+        error(x.message);
+        if ((current === 'verify' || current === 'reset') && x.status === 400 && /код|попыт|code|attempt/i.test(x.message)){
+          const input = $('.cells input', form);
+          input.value = ''; paintCells(); input.focus();
+          $('.cells', form).classList.add('wrong');
+        }
+      }
     });
   });
+
+  const saved = pending.get();
+  if (saved && (saved.mode === 'verify' || saved.mode === 'reset')) go(saved.mode, saved);
+  else go('login');
 }
 
 function logout(){
@@ -1998,16 +2163,15 @@ function cleanup(){
 const searchForm = q => `<form class="search mobile-search" role="search">${icon('search')}<input class="input" name="q" value="${esc(q)}" placeholder="Поиск, #тема или @имя" aria-label="Поиск" autocomplete="off"></form>`;
 const head = (title, extra = '', back = true) => `<div class="head">${back ? `<button type="button" class="icon-btn" data-act="back" aria-label="Назад">${icon('back')}</button>` : ''}<h1>${esc(title)}</h1>${extra}</div>`;
 
-function makeFeed(userId){
-  const view = el(`<div class="view">${head(userId ? 'Лента пользователя' : 'Лента', `<button type="button" class="icon-btn refresh" data-act="refresh" aria-label="Обновить ленту">${icon('refresh')}</button>`, !!userId)}<div class="compose-slot"></div><div class="feed-body"><div class="list"></div></div></div>`);
-  if (!userId) $('.compose-slot', view).append(composer());
-  return {el:view, userId, cursor:null, seen:new Set(), ended:false, started:false, scroll:0};
+function makeFeed(){
+  const view = el(`<div class="view">${head('Лента', `<button type="button" class="icon-btn refresh" data-act="refresh" aria-label="Обновить ленту">${icon('refresh')}</button>`, false)}<div class="compose-slot"></div><div class="feed-body"><div class="list"></div></div></div>`);
+  $('.compose-slot', view).append(composer());
+  return {el:view, cursor:null, seen:new Set(), ended:false, scroll:0};
 }
 
 async function loadFeedPage(feed){
   const body = $('.feed-body', feed.el), list = $('.list', feed.el);
-  const path = feed.userId ? `/feed/${feed.userId}` : '/feed';
-  const r = await api(path + (feed.cursor ? `?cursor=${encodeURIComponent(feed.cursor)}` : ''));
+  const r = await api('/feed' + (feed.cursor ? `?cursor=${encodeURIComponent(feed.cursor)}` : ''));
   let i = 0;
   r.items.forEach(p => { if (!feed.seen.has(p.id)){ feed.seen.add(p.id); list.append(postCard(p, i++)); } });
   feed.cursor = r.next_cursor;
@@ -2115,8 +2279,7 @@ async function showUser(main, ident){
       <div class="top">${avatar(u, 'xl', false)}<div class="who" style="min-width:0"><h2 class="name"><span class="nm">${esc(u.display_name)}</span>${u.is_verified ? verifiedSvg : ''}</h2><small>@${esc(u.username)}${!mine && u.follows_me ? ', читает вас' : ''}</small><small>В Bloom с ${new Date(u.created_at).toLocaleDateString('ru-RU', {day:'numeric', month:'long', year:'numeric'})}</small></div></div>
       ${u.bio ? `<p class="bio">${linkTags(u.bio)}</p>` : ''}
       <div class="stats"><span>${stat(u.posts_count, ['пост','поста','постов'])}</span><span>${stat(u.likes_received, ['лайк получен','лайка получено','лайков получено'])}</span><button type="button" data-list="followers">${stat(u.followers_count, ['подписчик','подписчика','подписчиков'], `data-followers="${u.id}"`)}</button><button type="button" data-list="following">${stat(u.following_count, ['подписка','подписки','подписок'])}</button></div>
-      <div class="buttons">${mine ? `<button type="button" class="btn ghost write" data-edit>${icon('edit')}<span>Изменить профиль</span></button><button type="button" class="btn ghost write" data-password>${icon('lock')}<span>Сменить пароль</span></button><a class="btn ghost write" href="#/reports">${icon('flag')}<span>Мои жалобы</span></a>` : `${followButton(u)}<a class="btn ghost" href="#/feed/${u.id}">Лента глазами пользователя</a>`}</div>
-      <div class="tabs ptabs" role="tablist"><i></i><button type="button" role="tab" data-tab="posts" aria-selected="true">Посты</button><button type="button" role="tab" data-tab="activity" aria-selected="false">Активность</button></div>
+      <div class="buttons">${mine ? `<button type="button" class="btn ghost write" data-edit>${icon('edit')}<span>Изменить профиль</span></button><button type="button" class="btn ghost write" data-password>${icon('lock')}<span>Сменить пароль</span></button><a class="btn ghost write" href="#/reports">${icon('flag')}<span>Мои жалобы</span></a>` : followButton(u)}</div>
     </section>`;
     $$('[data-list]', view).forEach(b => b.onclick = () => showFollows(u, b.dataset.list));
     $$('[data-count]', view).forEach(b => {
@@ -2132,23 +2295,7 @@ async function showUser(main, ident){
       $('[data-edit]', view).onclick = () => editProfile(u);
       $('[data-password]', view).onclick = changePassword;
     }
-    let tab = 'posts';
-    const open = () => {
-      cleanup();
-      const box = $('.results', view);
-      box.replaceChildren();
-      if (tab === 'posts') pagedPosts(box, o => `/user/${u.id}/posts?offset=${o}&limit=20`);
-      else activityList(box, `/user/${u.id}/activity`, false);
-    };
-    $('.ptabs', view).onclick = e => {
-      const b = e.target.closest('button');
-      if (!b || b.dataset.tab === tab) return;
-      tab = b.dataset.tab;
-      $('.ptabs', view).classList.toggle('second', tab === 'activity');
-      $$('.ptabs button', view).forEach(x => x.setAttribute('aria-selected', x === b));
-      open();
-    };
-    open();
+    pagedPosts($('.results', view), o => `/user/${u.id}/posts?offset=${o}&limit=20`);
   } catch (e) {
     if (run === state.run) $('.who-box', view).innerHTML = emptyState('Не получилось открыть профиль', e.message);
   }
@@ -2225,10 +2372,9 @@ function route(){
   else if (page === 'reports'){ paintNav('me'); showReports(main, ['open','delete','dismiss'].includes(arg) ? arg : ''); }
   else if (page === 'post' && arg){ paintNav(''); showPost(main, arg); }
   else if (page === 'user' && arg){ paintNav(arg.toLowerCase() === state.me.username.toLowerCase() ? 'me' : ''); showUser(main, arg); }
-  else if (page === 'feed' && /^\d+$/.test(arg)){ paintNav(''); showFeed(main, makeFeed(+arg)); }
   else {
     paintNav('feed');
-    state.feed = state.feed || makeFeed(null);
+    state.feed = state.feed || makeFeed();
     scroll = state.feed.scroll;
     showFeed(main, state.feed);
   }
@@ -2272,8 +2418,7 @@ document.addEventListener('click', e => {
     case 'back': history.length > 1 ? history.back() : (location.hash = '#/'); break;
     case 'refresh': {
       t.classList.add('spinning');
-      const current = location.hash.match(/^#\/feed\/(\d+)/);
-      if (!current) state.feed = null;
+      if (!location.hash.startsWith('#/activity')) state.feed = null;
       setTimeout(route, 350);
       break;
     }
