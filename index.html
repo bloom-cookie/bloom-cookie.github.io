@@ -446,6 +446,36 @@ h2 .verified{width:22px;height:22px}
 .set-row>.i:last-child{color:var(--muted);width:18px;height:18px}
 .set-row.danger{color:var(--danger)}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.45s}
+.cbody{min-width:0}
+.thread .kids{margin-left:42px}
+.to{color:var(--muted);font-size:13px}
+.cacts{display:flex;gap:4px;margin-top:2px}
+.cact{position:relative;display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 10px;border-radius:99px;font-size:13px;font-weight:500;color:var(--muted);transition:background .2s,color .2s,transform .25s var(--spring)}
+.cact:hover{background:var(--soft);transform:translateY(-1px)}
+.cact .i{width:16px;height:16px}
+.cact.on{color:var(--pink)} .cact.on .i{fill:currentColor;animation:beat .5s var(--ease)}
+.reply{flex-wrap:wrap}
+.reply .input{flex:1}
+.replying{display:flex;align-items:center;gap:6px;width:100%;font-size:13px;color:var(--violet);animation:rise .3s var(--ease)}
+.replying .icon-btn{width:28px;height:28px}
+.replying .i{width:16px;height:16px}
+.lightbox{grid-template-rows:minmax(0,1fr) auto;gap:12px;justify-items:center}
+.lightbox img{max-height:calc(100dvh - 130px)}
+.lightbox .save{background:var(--ink)}
+.pinned{font-size:12px;font-weight:600;color:var(--violet);background:var(--violet-soft);border-radius:99px;padding:3px 10px}
+.agree{display:flex;gap:10px;align-items:flex-start;margin-top:16px;font-size:14px}
+.agree input{width:20px;height:20px;flex:none;accent-color:var(--violet);margin-top:1px}
+.agree button{padding:0}
+.modal.terms{width:min(640px,100%);display:flex;flex-direction:column;overflow:hidden}
+.terms-text{flex:1;min-height:0;overflow:auto;margin-top:14px;padding-right:8px;font-size:14px;overscroll-behavior:contain}
+.terms-text h3{margin:18px 0 6px;font-size:14px}
+.terms-text p{margin-top:8px}
+.terms-text ul{margin:6px 0 0 18px}
+.terms-text a{color:var(--violet);text-decoration:underline}
+.aid{margin-top:22px;text-align:center;font-size:13px;color:var(--muted)}
+.help{font-weight:400}
+.toast.helpful{border-radius:22px}
+.toast a{pointer-events:auto;color:inherit;text-decoration:underline;text-underline-offset:3px;background:none}
 .fab,.tabbar{display:none}
 @media (max-width:1100px){
   .shell{grid-template-columns:200px minmax(0,620px);gap:28px}
@@ -486,6 +516,12 @@ h2 .verified{width:22px;height:22px}
 'use strict';
 const API = 'https://bloom.cloudpub.ru';
 const SITE = 'https://bloom-cookie.github.io/';
+const TERMS_URL = SITE + 'terms-of-use';
+const PRIVACY_URL = SITE + 'privacy-policy';
+const STATUS_URL = 'https://t.me/bloom_cookie';
+const SUPPORT_URL = 'https://t.me/tutuurg';
+const ext = (url, text, cls = 'link') => `<a class="${cls}" href="${url}" target="_blank" rel="noopener">${text}</a>`;
+const helpHtml = () => `<span class="help">Проверьте ${ext(STATUS_URL, 'статус сервера')} или ${ext(SUPPORT_URL, 'напишите нам')}.</span>`;
 const MAX_IMAGE = 8 * 1024 * 1024;
 const TAG_RE = /#[\p{L}\p{N}_]+/gu;
 
@@ -545,6 +581,8 @@ const PATHS = {
   moon:'<path d="M19 14.500A8 8 0 0 1 9.500 5a8 8 0 1 0 9.500 9.500z"/>',
   auto:'<circle cx="12" cy="12" r="8.500"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17z" fill="currentColor"/>',
   chevron:'<path d="M9 6l6 6-6 6"/>',
+  download:'<path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/>',
+  book:'<path d="M5 5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2zM5 20a2 2 0 0 0 2 1h12v-3"/>',
   alert:'<circle pathLength="1" cx="12" cy="12" r="8.500"/><path pathLength="1" d="M12 8v4.500M12 16v.1"/>'
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PATHS[n]}</svg>`;
@@ -578,9 +616,12 @@ function avatar(u, cls = '', link = true){
 }
 
 /* ---------- состояние и API ---------- */
-const state = { token: store.get('bloom_token'), me: null, posts: new Map(), tags: new Map(), people: new Map(), deleted: 0, rotating: null, rotatedFrom: null, viewer: false, unread: 0, poll: null, feed: null, run: 0, observer: null };
+const state = { token: store.get('bloom_token'), me: null, posts: new Map(), tags: new Map(), people: new Map(), deleted: 0, rotating: null, rotatedFrom: null, viewer: false, unread: 0, poll: null, feed: null, run: 0, observer: null, pausedUntil: 0 };
 
 class ApiError extends Error { constructor(msg, status){ super(msg); this.status = status; } }
+/* сбой не из-за действий человека: тогда подсказываем, где узнать статус и кому писать */
+const isTrouble = e => !!e && (e.trouble || e.status === 0 || e.status >= 500 || e.status === 423 || e.status === 429);
+const showError = (node, e) => { node.innerHTML = esc(e.message || e) + (isTrouble(e) ? ' ' + helpHtml() : ''); node.hidden = false; };
 
 async function api(path, options = {}){
   const {method = 'GET', body} = options;
@@ -595,6 +636,13 @@ async function api(path, options = {}){
   if (!res.ok){
     let msg = data && data.detail;
     if (Array.isArray(msg)) msg = msg.map(e => String(e.msg).replace(/^Value error, /, '')).join('. ');
+    const retry = +res.headers.get('Retry-After') || 0;
+    if (res.status === 429){
+      msg = msg || 'Слишком много запросов';
+      if (retry > 60) msg += `. Повторите через ${Math.ceil(retry / 60)} мин.`;
+      state.pausedUntil = Date.now() + retry * 1000;
+    }
+    if (res.status === 423) msg = msg || 'Вход временно заблокирован из-за неудачных попыток';
     /* при смене пароля 401 означает и неверный старый пароль, это не конец сессии */
     if (res.status === 401 && token && path !== '/login' && !path.endsWith('/password')){
       if (state.rotating) await state.rotating.catch(() => {});
@@ -613,18 +661,18 @@ async function api(path, options = {}){
     }
     throw new ApiError(msg || `Ошибка сервера (${res.status})`, res.status);
   }
-  if (data === null) throw new ApiError('Сервер прислал непонятный ответ', res.status);
+  if (data === null) throw Object.assign(new ApiError('Сервер прислал непонятный ответ', res.status), {trouble:true});
   return data;
 }
 /* вход или смена пароля в другой вкладке */
 addEventListener('storage', e => { if (e.key === 'bloom_token' && e.newValue !== state.token) location.reload(); });
 
-function toast(text, type = 'ok'){
-  const t = el(`<div class="toast ${type}">${icon(type === 'ok' ? 'check' : 'alert')}<span>${esc(text)}</span></div>`);
+function toast(text, type = 'ok', help = false){
+  const t = el(`<div class="toast ${type} ${help ? 'helpful' : ''}">${icon(type === 'ok' ? 'check' : 'alert')}<span>${esc(text)}${help ? ' ' + helpHtml() : ''}</span></div>`);
   $('.toasts').append(t);
-  setTimeout(() => { t.classList.add('bye'); setTimeout(() => t.remove(), 350); }, 3600);
+  setTimeout(() => { t.classList.add('bye'); setTimeout(() => t.remove(), 350); }, help ? 9000 : 3600);
 }
-const fail = e => { if (e.status !== 401) toast(e.message, 'bad'); };
+const fail = e => { if (e.status !== 401) toast(e.message, 'bad', isTrouble(e)); };
 
 async function busy(btn, fn){
   if (btn.classList.contains('busy')) return;
@@ -939,6 +987,7 @@ function showBan(){
     ${until ? `<div class="countdown"></div>` : ''}
     <p style="margin-top:14px">Сейчас можно только читать. Писать, лайкать, комментировать и подписываться нельзя.</p>
     <p class="hint">${until ? `Если бан не снимут, ${fullDate(me.deletes_at)} аккаунт и все ваши публикации удалятся навсегда.` : 'Если бан не снимут в течение 7 дней, аккаунт и все ваши публикации удалятся навсегда.'} После разбана нужно войти заново.</p>
+    <p class="hint">Есть вопросы по бану? ${ext(SUPPORT_URL, 'Напишите нам')} или проверьте ${ext(STATUS_URL, 'статус сервера')}.</p>
     <div class="buttons"><button type="button" class="btn ghost" data-act="logout">Выйти</button><button type="button" class="btn pink" data-close autofocus>Продолжить читать</button></div>
   </div>`, {label:'Аккаунт забанен', onClose:() => clearInterval(timer)});
   const box = modals[modals.length - 1].o.querySelector('.countdown');
@@ -975,7 +1024,7 @@ function becomeViewer(){
 }
 
 function banNote(u, mine){
-  return `<div class="banned-note" role="alert">${icon('ban')}<div><b>${mine ? 'Ваш аккаунт забанен' : 'Этот пользователь забанен'}</b>${u.deletes_at ? `<p>${new Date(u.deletes_at) > new Date() ? 'Аккаунт удалится ' + fullDate(u.deletes_at) : 'Аккаунт ждёт удаления'}</p>` : ''}</div>${mine ? '<button type="button" class="btn ghost" data-act="ban">Подробнее</button>' : ''}</div>`;
+  return `<div class="banned-note" role="alert">${icon('ban')}<div><b>${mine ? 'Ваш аккаунт забанен' : 'Этот пользователь забанен'}</b>${u.deletes_at ? `<p>${new Date(u.deletes_at) > new Date() ? 'Аккаунт удалится ' + fullDate(u.deletes_at) : 'Аккаунт ждёт удаления'}</p>` : ''}${mine ? `<p>${helpHtml()}</p>` : ''}</div>${mine ? '<button type="button" class="btn ghost" data-act="ban">Подробнее</button>' : ''}</div>`;
 }
 
 function enterApp(){
@@ -1058,7 +1107,7 @@ function setUnread(n){
   });
 }
 async function pollActivity(){
-  if (!state.token || document.hidden || location.hash.startsWith('#/activity')) return;
+  if (!state.token || document.hidden || Date.now() < state.pausedUntil || location.hash.startsWith('#/activity')) return;
   try {
     const r = await api('/activity');
     if (!location.hash.startsWith('#/activity')) setUnread(r.unread || 0);
@@ -1140,7 +1189,7 @@ function reportPost(id){
         toast('Жалоба отправлена');
       } catch (x) {
         if (x.status === 409){ close(); toast('Вы уже жаловались на этот пост', 'bad'); }
-        else { err.textContent = x.message; err.hidden = false; }
+        else showError(err, x);
       }
     });
   };
@@ -1217,6 +1266,17 @@ async function finishAuth(r, message){
   if (!state.viewer) toast(message);
 }
 
+const TERMS_HTML = `<p>Дата последнего обновления: 29 декабря 2026 г.</p><p>Добро пожаловать в Bloom!</p><p>Настоящие Условия использования (далее — «Условия») регулируют ваш доступ к веб-сайту, мобильным приложениям и сервисам, предоставляемым социальной сетью Bloom (далее — «Платформа», «Мы», «Нас»).</p><p>Используя Платформу, вы соглашаетесь с настоящими Условиями. Если вы не согласны с ними, пожалуйста, прекратите использование Bloom.</p><h3>Кто может пользоваться Bloom</h3><p>1.1. Вы должны быть не младше 13 лет (или иного возраста, установленного законодательством вашей страны для цифрового согласия). Если вам меньше 18 лет, вы подтверждаете, что получили согласие родителей или законных опекунов.</p><p>1.2. Вы обязуетесь предоставлять достоверную информацию при регистрации и поддерживать её в актуальном состоянии.</p><p>1.3. Запрещается создавать аккаунты с использованием чужих данных или регистрироваться от имени других лиц без их согласия.</p><h3>Регистрация и безопасность аккаунта</h3><p>2.1. Вы несёте ответственность за сохранность своего пароля и за все действия, совершённые под вашим аккаунтом.</p><p>2.2. При подозрении на несанкционированный доступ вы обязаны немедленно уведомить службу поддержки Bloom.</p><p>2.3. Платформа вправе запросить дополнительную верификацию личности для защиты пользователей.</p><h3>Правила поведения и контент</h3><p>3.1. Запрещённый контент. Вы не имеете права публиковать, распространять или иным образом размещать материалы, которые:</p><ul><li>нарушают законодательство;</li><li>содержат угрозы, оскорбления, разжигание ненависти или дискриминацию;</li><li>являются порнографическими или сексуально откровенными (включая материалы с участием несовершеннолетних);</li><li>пропагандируют насилие, терроризм или самоповреждение;</li><li>содержат вирусы, вредоносный код или спам;</li><li>нарушают права интеллектуальной собственности третьих лиц;</li><li>раскрывают личные данные других людей без их согласия (доксинг).</li></ul><p>3.2. Спам и манипуляции. Запрещается массовая рассылка нежелательных сообщений, использование ботов для искусственного повышения активности и иные действия, нарушающие нормальную работу Платформы.</p><p>3.3. Сообщество Bloom. Мы стремимся создавать безопасное пространство. Мы оставляем за собой право удалять контент и блокировать аккаунты, нарушающие настоящие Условия, без предварительного уведомления.</p><h3>Ваш контент и лицензия</h3><p>4.1. Права на контент. Вы сохраняете все права на контент, который создаёте и публикуете в Bloom (фото, видео, тексты и т.д.).</p><p>4.2. Лицензия для Bloom. Публикуя контент, вы предоставляете Bloom неисключительную, безвозмездную, передаваемую лицензию на использование, отображение, распространение и адаптацию вашего контента для целей работы и продвижения Платформы. Эта лицензия прекращается, когда вы удаляете контент или аккаунт, за исключением случаев, когда контент был репостнут другими пользователями.</p><p>4.3. Ваша ответственность. Вы подтверждаете, что обладаете всеми необходимыми правами на публикуемый контент и что он не нарушает права третьих лиц.</p><h3>Интеллектуальная собственность Bloom</h3><p>5.1. Дизайн, логотипы, код, товарные знаки и иные элементы Платформы принадлежат Bloom или его лицензиарам.</p><p>5.2. Вам запрещается копировать, модифицировать, декомпилировать или извлекать исходный код Платформы без письменного разрешения Bloom.</p><h3>Конфиденциальность и данные</h3><p>6.1. Мы обрабатываем ваши персональные данные в соответствии с нашей Политикой конфиденциальности, которая является неотъемлемой частью настоящих Условий.</p><h3>Безопасность</h3><p>7.1. Мы применяем технические и организационные меры для защиты ваших данных. Однако ни одна система не может быть абсолютно защищённой.</p><p>7.2. Bloom не несёт ответственности за действия третьих лиц, которые получили доступ к вашему аккаунту в результате вашего нарушения правил безопасности.</p><h3>Прекращение доступа</h3><p>8.1. Вы можете удалить свой аккаунт в любой момент через настройки профиля.</p><p>8.2. Bloom вправе приостановить или заблокировать ваш доступ в случае нарушения Условий, по требованию закона или для защиты сообщества.</p><p>8.3. После удаления аккаунта ваш контент может сохраняться в резервных копиях в течение разумного срока, если иное не требуется законом.</p><h3>Отказ от гарантий и ограничение ответственности</h3><p>9.1. Платформа предоставляется «как есть» и «как доступно». Bloom не гарантирует бесперебойную работу, отсутствие ошибок или сохранность контента.</p><p>9.2. Bloom не несёт ответственности за косвенные, случайные или штрафные убытки, возникшие в результате использования Платформы, в максимальной степени, разрешённой законом.</p><h3>Изменения условий</h3><p>10.1. Мы можем обновлять настоящие Условия. При существенных изменениях мы уведомим вас через Платформу или по электронной почте.</p><p>10.2. Продолжение использования Bloom после вступления изменений в силу означает ваше согласие с новой редакцией.</p><h3>Применимое право и разрешение споров</h3><p>11.1. Настоящие Условия регулируются законодательством Республики Беларусь.</p><h3>Контакты</h3><p>Если у вас есть вопросы по настоящим Условиям, свяжитесь с нами:</p><ul><li>Email: <a href="mailto:bloom-cookie@inbox.ru">bloom-cookie@inbox.ru</a></li></ul><p>Спасибо, что используете Bloom! Мы рады, что вы с нами.</p>`;
+
+function openTerms(onAccept){
+  const {o, close} = openModal(`<div class="modal terms">${closeBtn}<h2>Условия использования</h2>
+    <div class="terms-text" tabindex="0" autofocus>${TERMS_HTML}</div>
+    <p class="hint">${ext(TERMS_URL, 'Открыть на отдельной странице')} · ${ext(PRIVACY_URL, 'Политика конфиденциальности')}</p>
+    <div class="buttons"><button type="button" class="btn ghost" data-close>${onAccept ? 'Не сейчас' : 'Закрыть'}</button>${onAccept ? '<button type="button" class="btn pink" data-accept>Принимаю</button>' : ''}</div>
+  </div>`, {label:'Условия использования'});
+  if (onAccept) $('[data-accept]', o).onclick = () => { close(); onAccept(); };
+}
+
 function renderAuth(){
   cleanup();
   clearInterval(authTimer);
@@ -1240,6 +1300,7 @@ function renderAuth(){
           <button type="button" role="tab" data-mode="signup">Регистрация</button>
         </div>
         <form></form>
+        <p class="aid">Что-то не работает? ${ext(STATUS_URL, 'Статус сервера')} · ${ext(SUPPORT_URL, 'Поддержка')}</p>
       </div>
     </section>
   </div>`;
@@ -1261,7 +1322,9 @@ function renderAuth(){
       + '<button type="button" class="link forgot" data-go="forgot">Забыли пароль?</button>' + submit('Войти')],
     signup: () => ['Добро пожаловать', field('Почта', 'name="email" type="email" required autocomplete="email"')
       + field('Имя пользователя (латиница, цифры и _)', 'name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" autocomplete="username"')
-      + newPassword('password', 'Пароль, от 6 символов') + submit('Получить код')
+      + newPassword('password', 'Пароль, от 6 символов')
+      + `<div class="agree"><input type="checkbox" id="agree" ${data.agreed ? 'checked' : ''}><span><label for="agree">Я принимаю</label> <button type="button" class="link" data-terms>Условия использования</button> и ${ext(PRIVACY_URL, 'Политику конфиденциальности')}</span></div>`
+      + submit('Получить код')
       + '<div class="aux"><button type="button" class="link" data-unverified hidden>Уже есть код? Подтвердить почту</button></div>'],
     verify: () => ['Подтвердите почту', plane() + sentTo() + cells() + '<p class="hint" data-expires></p>' + submit('Подтвердить') + aux('login')],
     forgot: () => ['Восстановление пароля', `<p class="lead">Укажите почту аккаунта, пришлём на неё код.</p>`
@@ -1272,7 +1335,7 @@ function renderAuth(){
       + submit('Сменить пароль') + aux('forgot')]
   };
 
-  const error = msg => { const err = $('.err', form); err.textContent = msg; err.hidden = false; };
+  const error = e => showError($('.err', form), e);
 
   const tick = () => {
     const resend = $('[data-resend]', form), expires = $('[data-expires]', form);
@@ -1330,7 +1393,21 @@ function renderAuth(){
     if (mode === 'verify' && e.target.value.length === 6) form.requestSubmit();
   });
 
+  /* галочка ставится только из окна с полным текстом */
+  const accept = then => openTerms(() => {
+    data.agreed = true;
+    const box = $('#agree', form);
+    if (box) box.checked = true;
+    then?.();
+  });
+
   form.addEventListener('click', async e => {
+    if (e.target.closest('[data-terms]')) return accept();
+    if (e.target.id === 'agree'){
+      if (!e.target.checked) data.agreed = false;
+      else if (!data.agreed){ e.preventDefault(); accept(); }
+      return;
+    }
     const to = e.target.closest('[data-go]');
     if (to) return go(to.dataset.go);
     if (e.target.closest('[data-unverified]')){
@@ -1352,7 +1429,7 @@ function renderAuth(){
         go(current, {email, sent:true, code_expires_at:r.code_expires_at, resend_available_at:r.resend_available_at});
         toast('Код отправлен');
       }
-    } catch (x) { if (mode === current) error(x.message); }
+    } catch (x) { if (mode === current) error(x); }
     delete resend.dataset.busy;
   });
 
@@ -1362,6 +1439,7 @@ function renderAuth(){
     const err = $('.err', form);
     err.hidden = true;
     const email = (body.email || data.email || '').trim();
+    if (current === 'signup' && !$('#agree', form).checked) return accept(() => form.requestSubmit());
     if (current === 'verify' || current === 'reset'){
       if (!/^\d{6}$/.test(body.code)){ $('.cells', form).classList.add('wrong'); return error('Введите все 6 цифр кода'); }
       if (current === 'reset' && body.new_password !== body.repeat) return error('Пароли не совпадают');
@@ -1391,7 +1469,7 @@ function renderAuth(){
           $('[data-unverified]', form).hidden = false;
           return error(x.message.includes('resend') ? 'Эта почта уже зарегистрирована, но не подтверждена.' : x.message);
         }
-        error(x.message);
+        error(x);
         if ((current === 'verify' || current === 'reset') && x.status === 400 && /код|попыт|code|attempt/i.test(x.message)){
           const input = $('.cells input', form);
           input.value = ''; paintCells(); input.focus();
@@ -1512,7 +1590,7 @@ function postCard(p, i = 0){
   return el(`<article class="post" data-post="${p.id}" style="--d:${Math.min(i, 8) * .07}s">
     <header>${avatar(p.author)}
       <div class="who">${nameHtml(p.author)}<small>@${esc(p.author.username)}, <a href="#/post/${p.id}" title="${esc(new Date(p.created_at).toLocaleString('ru-RU'))}">${ago(p.created_at)}</a>${p.repost_of ? ', репост' : ''}${editedMark(p)}</small></div>
-      ${p.recommended ? `<span class="rec">${flowerSvg('#0d8a5a', 5)}<span class="t">Рекомендовано</span></span>` : ''}
+      ${p.is_pinned ? '<span class="pinned">Закреплён</span>' : p.recommended ? `<span class="rec">${flowerSvg('#0d8a5a', 5)}<span class="t">Рекомендовано</span></span>` : ''}
     </header>
     ${p.text ? `<div class="body">${linkTags(p.text)}</div>` : ''}
     ${shot(p.image_url)}
@@ -1582,7 +1660,11 @@ async function like(id, btn){
 }
 
 /* ---------- комментарии ---------- */
-const commentHtml = c => `<div class="comment">${avatar(c.author, 'sm')}<div class="bubble"><header>${nameHtml(c.author)}<span>${ago(c.created_at)}</span></header>${linkTags(c.text)}</div></div>`;
+const heartFill = c => c.liked_by_me ? 'on' : '';
+const commentHtml = (c, to) => `<div class="thread" data-comment="${c.id}"><div class="comment">${avatar(c.author, 'sm')}<div class="cbody">
+    <div class="bubble"><header>${nameHtml(c.author)}<span>${ago(c.created_at)}</span></header>${to ? `<span class="to">ответ для ${esc(to)}</span> ` : ''}${linkTags(c.text)}</div>
+    <div class="cacts"><button type="button" class="cact clike ${heartFill(c)}" data-clike aria-pressed="${!!c.liked_by_me}" aria-label="Нравится комментарий">${icon('heart')}<span class="n">${c.likes_count || ''}</span></button><button type="button" class="cact write" data-reply>Ответить</button></div>
+  </div></div><div class="kids"></div></div>`;
 
 function toggleComments(card){
   const id = +card.dataset.post;
@@ -1592,12 +1674,62 @@ function toggleComments(card){
   wrap.inert = !open;
   if (!box.childElementCount){
     box.innerHTML = `<div class="list"></div><div class="more" hidden><button type="button" class="btn ghost">Показать ещё</button></div>
-      <form class="reply write"><input class="input" placeholder="Комментарий, можно @отметить" aria-label="Комментарий" maxlength="2000" autocomplete="off"><button class="btn" aria-label="Отправить">${icon('send')}</button></form>`;
+      <form class="reply write"><div class="replying" hidden><span></span><button type="button" class="icon-btn" aria-label="Не отвечать">${icon('close')}</button></div><input class="input" placeholder="Комментарий, можно @отметить" aria-label="Комментарий" maxlength="2000" autocomplete="off"><button class="btn" aria-label="Отправить">${icon('send')}</button></form>`;
     const list = $('.list', box), more = $('.more', box), form = $('form', box);
     let offset = 0;
-    const shown = new Set();
-    const add = c => { if (!shown.has(c.id)){ shown.add(c.id); state.people.set(c.author.id, c.author); list.insertAdjacentHTML('beforeend', commentHtml(c)); } };
-    attachMentions($('input', form));
+    const shown = new Map(), liking = new Set();
+    let replyTo = null;
+    /* ответы любой глубины собираются под первым комментарием ветки, чтобы не уезжать вправо */
+    const add = c => {
+      if (shown.has(c.id)) return;
+      shown.set(c.id, c);
+      state.people.set(c.author.id, c.author);
+      const parent = c.parent_id && $(`[data-comment="${c.parent_id}"]`, list);
+      if (!parent) return list.insertAdjacentHTML('beforeend', commentHtml(c));
+      const root = parent.parentElement.closest('.thread') || parent;
+      $(':scope > .kids', root).insertAdjacentHTML('beforeend', commentHtml(c, root === parent ? '' : shown.get(c.parent_id).author.display_name));
+    };
+    const input = $('input', form), bar = $('.replying', form);
+    const answer = c => {
+      const old = replyTo && '@' + replyTo.author.username + ' ';
+      if (old && input.value.startsWith(old)) input.value = input.value.slice(old.length);
+      replyTo = c;
+      bar.hidden = !c;
+      if (!c) return;
+      $('span', bar).textContent = 'Ответ для ' + c.author.display_name;
+      /* отметка в начале нужна, чтобы человек получил уведомление */
+      if (c.author.id !== state.me.id) input.value = '@' + c.author.username + ' ' + input.value;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    };
+    $('button', bar).onclick = () => { answer(null); input.focus(); };
+    const paint = (node, c) => {
+      const b = $(':scope > .comment .clike', node);
+      b.classList.toggle('on', c.liked_by_me);
+      b.setAttribute('aria-pressed', c.liked_by_me);
+      $('.n', b).textContent = c.likes_count || '';
+    };
+    list.onclick = async e => {
+      const like = e.target.closest('[data-clike]'), reply = e.target.closest('[data-reply]');
+      if (!like && !reply) return;
+      if (state.viewer) return showBan();
+      const node = e.target.closest('[data-comment]'), c = shown.get(+node.dataset.comment);
+      if (reply) return answer(c);
+      if (liking.has(c.id)) return;
+      liking.add(c.id);
+      const before = {liked_by_me:c.liked_by_me, likes_count:c.likes_count};
+      c.liked_by_me = !c.liked_by_me;
+      c.likes_count = (c.likes_count || 0) + (c.liked_by_me ? 1 : -1);
+      paint(node, c);
+      if (c.liked_by_me) sparks(like);
+      try {
+        const r = await api(`/comment/${c.id}/like`, {method:'POST'});
+        Object.assign(c, {liked_by_me:r.liked, likes_count:r.likes_count});
+      } catch (x) { Object.assign(c, before); fail(x); }
+      paint(node, c);
+      liking.delete(c.id);
+    };
+    attachMentions(input);
     const load = async () => {
       list.insertAdjacentHTML('beforeend', spinner());
       try {
@@ -1617,13 +1749,14 @@ function toggleComments(card){
     $('button', more).onclick = e => busy(e.currentTarget, load);
     form.onsubmit = e => {
       e.preventDefault();
-      const input = $('input', form), text = input.value.trim();
+      const text = input.value.trim(), parent = replyTo;
       if (!text) return input.focus();
       busy($('.btn', form), async () => {
         try {
-          const c = await api('/addcomment', {method:'POST', body:{post_id:id, text}});
+          const c = await api('/addcomment', {method:'POST', body:{post_id:id, text, parent_id:parent ? parent.id : null}});
           input.value = '';
-          add(c);
+          answer(null);
+          add({likes_count:0, liked_by_me:false, ...c});
           const p = state.posts.get(id);
           if (p){ p.comments_count++; syncPost(id); }
         } catch (x) { fail(x); }
@@ -1633,6 +1766,27 @@ function toggleComments(card){
   }
   void wrap.offsetHeight;
   wrap.classList.toggle('open', open);
+}
+
+/* ---------- картинка ---------- */
+function showPicture(src){
+  const {o} = openModal(`${closeBtn}<img src="${esc(src)}" alt="Картинка из поста" data-close><button type="button" class="btn save">${icon('download')}<span>Скачать</span></button>`, {cls:'lightbox', label:'Картинка'});
+  const save = $('.save', o);
+  save.onclick = () => busy(save, async () => {
+    try {
+      const res = await fetch(src + '/download').catch(() => { throw new ApiError('Нет связи с сервером.', 0); });
+      if (!res.ok) throw new ApiError('Не удалось скачать картинку', res.status);
+      const blob = await res.blob();
+      const kind = {'image/png':'png', 'image/jpeg':'jpg', 'image/gif':'gif', 'image/webp':'webp'}[blob.type] || 'bin';
+      const link = el('<a></a>');
+      link.href = URL.createObjectURL(blob);
+      link.download = `bloom_${src.split('/').pop()}.${kind}`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch (e) { fail(e); }
+  });
 }
 
 /* ---------- репост ---------- */
@@ -1926,7 +2080,7 @@ function editPost(id){
       close();
       applyEdit(updated);
       toast('Пост изменён');
-    } catch (x) { err.textContent = x.message; err.hidden = false; }
+    } catch (x) { showError(err, x); }
   });
   $('form', o).onsubmit = e => {
     e.preventDefault();
@@ -2157,7 +2311,7 @@ function changePassword(){
     <div class="buttons"><button type="button" class="btn ghost" data-close>Отмена</button><button class="btn pink">${icon('lock')}<span>Сменить пароль</span></button></div>
   </form>`, {label:'Смена пароля'});
   const err = $('.err', o);
-  const show = msg => { err.textContent = msg; err.hidden = false; };
+  const show = e => showError(err, e);
   $('form', o).onsubmit = e => {
     e.preventDefault();
     const {old_password, new_password, repeat} = Object.fromEntries(new FormData(e.target));
@@ -2175,7 +2329,7 @@ function changePassword(){
         close();
         toast('Пароль изменён');
       } catch (x) {
-        show(x.message);
+        show(x);
         /* 401 мог означать и протухшую сессию: проверяем */
         if (x.status === 401) api('/me').catch(() => {});
       } finally { state.rotating = null; }
@@ -2206,7 +2360,7 @@ function scroller(box, load){
       foot.innerHTML = '';
     } catch (e) {
       failed = true;
-      foot.innerHTML = `<div class="empty"><p>${esc(e.message)}</p><button type="button" class="btn ghost">Повторить</button></div>`;
+      foot.innerHTML = `<div class="empty"><p>${esc(e.message)}</p><button type="button" class="btn ghost">Повторить</button><p>${helpHtml()}</p></div>`;
       $('button', foot).onclick = () => { failed = false; next(); };
     }
     loading = false;
@@ -2324,7 +2478,7 @@ async function showPost(main, id){
     toggleComments(card);
     paintTrends();
   } catch (e) {
-    if (run === state.run) $('.results', view).innerHTML = emptyState('Не получилось открыть пост', e.message);
+    if (run === state.run) $('.results', view).innerHTML = emptyState('Не получилось открыть пост', e.message, isTrouble(e) ? `<p>${helpHtml()}</p>` : '');
   }
 }
 
@@ -2360,7 +2514,7 @@ async function showUser(main, ident){
     }
     pagedPosts($('.results', view), o => `/user/${u.id}/posts?offset=${o}&limit=20`);
   } catch (e) {
-    if (run === state.run) $('.who-box', view).innerHTML = emptyState('Не получилось открыть профиль', e.message);
+    if (run === state.run) $('.who-box', view).innerHTML = emptyState('Не получилось открыть профиль', e.message, isTrouble(e) ? `<p>${helpHtml()}</p>` : '');
   }
 }
 
@@ -2377,10 +2531,13 @@ function editProfile(u){
     <label class="field"><span>Имя пользователя</span><input class="input" name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" value="${esc(u.username)}"></label>
     <label class="field"><span>О себе</span><textarea class="input" name="bio" maxlength="500">${esc(u.bio)}</textarea></label>
     <label class="field"><span>Новая почта. Оставьте пустым, чтобы не менять</span><input class="input" type="email" name="email" autocomplete="email"></label>
+    <label class="field" data-confirm hidden><span>Текущий пароль, чтобы сменить почту</span><input class="input" type="password" name="password" autocomplete="current-password"></label>
     <p class="err" role="alert" hidden></p>
     <div class="buttons"><button type="button" class="btn ghost" data-close>Отмена</button><button class="btn pink">Сохранить</button></div>
   </form>`, {label:'Изменить профиль'});
   attachMentions($('textarea', o));
+  const mail = $('input[name=email]', o), confirm = $('[data-confirm]', o);
+  mail.oninput = () => { confirm.hidden = !mail.value.trim(); $('input', confirm).required = !confirm.hidden; };
   const file = $('input[type=file]', o), slot = $('.slot', o), drop = $('[data-drop]', o), err = $('.err', o);
   $('[data-pick]', o).onclick = () => file.click();
   file.onchange = () => {
@@ -2398,7 +2555,7 @@ function editProfile(u){
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target));
     if (ava !== null) body.avatar_base64 = ava;
-    if (!body.email.trim()) delete body.email;
+    if (!body.email.trim()){ delete body.email; delete body.password; }
     err.hidden = true;
     busy($('.btn.pink', o), async () => {
       try {
@@ -2409,7 +2566,7 @@ function editProfile(u){
         toast('Профиль сохранён');
         const target = '#/user/' + encodeURIComponent(state.me.username);
         leaveLayers(() => { history.replaceState(history.state, '', target); route(); });
-      } catch (x) { err.textContent = x.message; err.hidden = false; }
+      } catch (x) { showError(err, x); }
     });
   };
 }
@@ -2433,9 +2590,16 @@ function showSettings(main){
       ${state.viewer ? row('data-act="ban"', 'ban', 'Почему аккаунт забанен') : ''}
       ${row('data-act="logout"', 'exit', 'Выйти из аккаунта', 'danger')}
     </div></section>
+    <section class="set"><h3>Помощь и документы</h3><div class="rows">
+      ${row(`href="${STATUS_URL}" target="_blank" rel="noopener"`, 'alert', 'Статус сервера', '', 'a')}
+      ${row(`href="${SUPPORT_URL}" target="_blank" rel="noopener"`, 'send', 'Написать в поддержку', '', 'a')}
+      ${row('data-terms', 'book', 'Условия использования')}
+      ${row(`href="${PRIVACY_URL}" target="_blank" rel="noopener"`, 'lock', 'Политика конфиденциальности', '', 'a')}
+    </div></section>
   </div>`);
   main.append(view);
   $('[data-password]', view).onclick = changePassword;
+  $('[data-terms]', view).onclick = () => openTerms();
   $('.themes', view).onclick = e => {
     const b = e.target.closest('[data-theme-choice]');
     if (!b) return;
@@ -2579,7 +2743,7 @@ document.addEventListener('click', e => {
         });
       break;
     }
-    case 'zoom': openModal(`${closeBtn}<img src="${esc($('img', t).src)}" alt="Картинка из поста" data-close>`, {cls:'lightbox', label:'Картинка'}); break;
+    case 'zoom': showPicture($('img', t).src); break;
     case 'open': if (!e.target.closest('a,button')) location.hash = '#/post/' + t.dataset.id; break;
     case 'compose': openComposer(); break;
     case 'logout': leaveLayers(() => { history.replaceState({pos:(pos = 0), layer:0}, '', location.pathname + location.search); scrolls.clear(); logout(); }); break;
@@ -2613,7 +2777,7 @@ async function boot(){
     enterApp();
   } catch (e) {
     if (e.status === 401) return;
-    $('#app').innerHTML = emptyState('Bloom сейчас недоступен', e.message, '<button type="button" class="btn">Повторить</button>');
+    $('#app').innerHTML = emptyState('Bloom сейчас недоступен', e.message, `<button type="button" class="btn">Повторить</button><p style="margin-top:16px">${helpHtml()}</p>`);
     $('#app .btn').onclick = boot;
   }
 }
